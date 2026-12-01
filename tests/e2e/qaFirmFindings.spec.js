@@ -1,5 +1,6 @@
 const {test,expect}=require('@playwright/test'),fs=require('fs'),path=require('path');
 const F=require('../../public/financial-rules'),{applyRecordPatch}=require('../../lib/recordPatch');
+const {projection}=require('../../lib/publicPortalApi');
 const root=path.join(__dirname,'../../public');
 function dataset(){return{projects:{qa:{id:'qa',client:'Bellevue QA',type:'Addition',jobNum:'JOB01122',address:'123 Bellevue Drive',pm:'QA Manager',poNum:'PO-TEST',userId:'cd_qa',ownerUid:'cd_qa',budget:10000,clientTotal:12500,spent:0,status:'Planning',scopeItems:[],choices:[],costs:[],changeOrders:[],paymentMilestones:[{id:'deposit',name:'Deposit',amount:5000,paid:false}],punchList:[],notesLog:[],dailyLogs:[]}},estimates:{},settings:{companyName:'QA Contractor',companyPhone:'4345550100',companyEmail:'qa@example.invalid',gettingStartedVersion:1,team:[],nextJobNum:2,nextEstNum:2},writes:0};}
 async function fixture(page,data){
@@ -14,8 +15,15 @@ async function fixture(page,data){
   else if(url.includes('/support/settings'))out={document:data.settings,documents:[{id:'cd_qa',...data.settings}]};
   else if(url.includes('/support/userProfiles'))out={document:profile,documents:[profile]};
   else if(url.includes('/support/'))out={documents:[],id:'notification',document:{}};
-  else if(url==='/api/data/share'){const b=req.postDataJSON();out={query:'invoice='+b.id+'&ms='+b.scope.milestone+'&token=qa'};}
-  else if(url.startsWith('/api/public/records/projects/')){out={document:data.projects[url.split('/').at(-1)]};}
+  else if(url==='/api/data/share'){
+    const b=req.postDataJSON(),params=new URLSearchParams({[b.mode]:b.id,token:'qa'});
+    for(const [k,v] of Object.entries(b.scope||{}))if(['ms','scope','scopes'].includes(k))params.set(k,String(v));
+    out={query:params.toString()};
+  }
+  else if(url.startsWith('/api/public/records/projects/')){
+    const project=data.projects[url.split('/').at(-1)],mode=u.searchParams.get('mode');
+    out={document:mode==='invoice'?projection(project,'projects',mode,{ms:u.searchParams.get('ms')}):project};
+  }
   else if(url.match(/^\/api\/data\/(projects|estimates)/)){
     const [,kind,id]=url.match(/^\/api\/data\/(projects|estimates)(?:\/([^/]+))?/),store=data[kind];
     if(req.method()==='GET')out=id?{document:store[id]}:{documents:Object.values(store)};
@@ -40,6 +48,28 @@ for(const width of [390,1280]){
   await page.reload();await page.locator('#cards .card').click();expect(await page.evaluate(()=>gpr().clientTotal)).toBe(14000);expect(await page.evaluate(()=>gpr().spent)).toBe(1400);expect(errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  });
 }
+test('Preview opens the selected milestone with its own balance and due date',async({page})=>{
+ const data=dataset(),milestones=data.projects.qa.paymentMilestones;
+ milestones[0].paid=true;
+ milestones.push({id:'progress',name:'Progress Payment',amount:5500,dueDate:'2026-12-15',paid:false},
+   {id:'final',name:'Final Payment',amount:2000,paid:false});
+ const before=JSON.stringify(milestones);
+ await page.setViewportSize({width:390,height:844});
+ await fixture(page,data);
+ await page.locator('#cards .card').click();
+ await page.getByRole('combobox',{name:'Project section'}).selectOption({label:'Payments'});
+ const invoice=page.frameLocator('#invoicePreviewDialog iframe').locator('#invoiceWrapper');
+ for(const [name,number,balance,due] of [['Progress Payment','2','$5,500.00','Dec 15, 2026'],['Final Payment','3','$2,000.00',null],['Deposit','1','$0.00',null],['Progress Payment','2','$5,500.00','Dec 15, 2026']]){
+   await page.locator('#tabBody .item-card').filter({hasText:name}).getByRole('button',{name:'Preview',exact:true}).click();
+   await expect(invoice).toContainText('INV-JOB01122-'+number);
+   await expect(invoice).toContainText(name);
+   await expect(invoice).toContainText(balance);
+   if(due)await expect(invoice).toContainText(due);
+   await page.getByRole('button',{name:'Back to project'}).click();
+ }
+ expect(JSON.stringify(milestones)).toBe(before);
+ expect(data.writes).toBe(0);
+});
 test('required fields, invalid input, paid preview and support tools for ordinary owners',async({page})=>{
  const data=dataset();await fixture(page,data);await page.evaluate(()=>openAdd());await page.locator('#addPage button').filter({hasText:'Save'}).click();await expect(page.locator('#fClientError')).toContainText('required');await page.locator('#fClient').fill('New client');await page.locator('#fType').fill('Garage');await page.locator('#fClientEmail').fill('not-an-email');await page.locator('#addPage button').filter({hasText:'Save'}).click();await expect(page.locator('#fClientEmailError')).toContainText('valid email');expect(data.writes).toBe(0);
  await page.evaluate(()=>{closePage('addPage');openSettings();});await expect(page.locator('#settingsDiagnostics')).toBeHidden();await expect(page.locator('#adminCardPhase')).toBeHidden();await expect(page.locator('#adminCardTag')).toBeHidden();

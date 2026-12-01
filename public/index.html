@@ -437,7 +437,7 @@ button.pm-cb{width:44px;height:44px}
       <button class="btn-orange" id="btnNew">+ New project</button>
     </div>
   </div>
-  <div class="sync-bar"><div class="sdot" id="syncDot"></div><span id="syncLabel">Connecting...</span><span style="margin-left:auto;font-size:9px;color:#aaa;opacity:0.6">v217</span></div>
+  <div class="sync-bar"><div class="sdot" id="syncDot"></div><span id="syncLabel">Connecting...</span><span style="margin-left:auto;font-size:9px;color:#aaa;opacity:0.6">v218</span></div>
   <div class="main-nav">
     <button class="nav-tab on" id="navProjects"><svg class="cd-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2h10v12H3Z"/></svg> Projects</button>
     <button class="nav-tab" id="navEstimates"><svg class="cd-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h6"/></svg> Estimates</button>
@@ -5520,7 +5520,7 @@ function backupAllData(){
       return Promise.all([col.get(),eCol.get(),sCol.doc(workspaceSettingsDoc(workspaceUid)).get()]).then(function(results){
         if(!currentUser||currentUser.uid!==uid)throw new Error('Your session changed. Sign in and try again.');
         if(!results[2].exists)throw new Error('Company settings could not be found. Backup was not created.');
-        var backup={schemaVersion:2,exportedAt:new Date().toISOString(),appVersion:'v217',workspaceUid:workspaceUid,settings:results[2].data(),projects:companyBackupRecords(results[0],uid,workspaceUid,memberUids),estimates:companyBackupRecords(results[1],uid,workspaceUid,memberUids)};
+        var backup={schemaVersion:2,exportedAt:new Date().toISOString(),appVersion:'v218',workspaceUid:workspaceUid,settings:results[2].data(),projects:companyBackupRecords(results[0],uid,workspaceUid,memberUids),estimates:companyBackupRecords(results[1],uid,workspaceUid,memberUids)};
         var blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
         if(backupDownloadUrl)URL.revokeObjectURL(backupDownloadUrl);
         backupDownloadUrl=URL.createObjectURL(blob);
@@ -6022,7 +6022,7 @@ function saveProjectInvoiceItems(){
   return persistProjectChanges(copy,p._savedProjectSnapshot).then(function(saved){Object.assign(p,saved||copy);rememberProjectSnapshot(p);closeProjectInvoiceItems();renderTabBody(p);T('Line-item invoice saved. Use Send Invoice to share it.');}).catch(function(err){alert('Invoice was not saved: '+err.message);});
 }
 
-function previewProjectInvoice(i){var p=gpr();if(!p)return;if(prepareSharedLink('invoice',p.id,{milestone:i},function(){previewProjectInvoice(i);}))return;var url=preparedSharedLink('invoice',p.id,{milestone:i});var dialog=document.getElementById('invoicePreviewDialog');if(!dialog){dialog=document.createElement('div');dialog.id='invoicePreviewDialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-label','Invoice preview');dialog.style.cssText='position:fixed;inset:0;background:#fff;z-index:9999;display:flex;flex-direction:column';dialog.innerHTML='<div style="padding:12px;background:#1C1C1E;color:white;display:flex;gap:12px;align-items:center"><button class="btn-ghost" id="invoicePreviewBack" style="min-height:44px">Back to project</button><strong>Invoice preview</strong></div><iframe title="Client invoice" style="flex:1;width:100%;border:0"></iframe>';document.body.appendChild(dialog);dialog.querySelector('button').onclick=function(){dialog.remove();};}dialog.querySelector('iframe').src=url;dialog.querySelector('button').focus();}
+function previewProjectInvoice(i){var p=gpr();if(!p||!(p.paymentMilestones||[])[i])return;var scope={ms:i};if(prepareSharedLink('invoice',p.id,scope,function(){previewProjectInvoice(i);}))return;var url=preparedSharedLink('invoice',p.id,scope);var dialog=document.getElementById('invoicePreviewDialog');if(!dialog){dialog=document.createElement('div');dialog.id='invoicePreviewDialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-label','Invoice preview');dialog.style.cssText='position:fixed;inset:0;background:#fff;z-index:9999;display:flex;flex-direction:column';dialog.innerHTML='<div style="padding:12px;background:#1C1C1E;color:white;display:flex;gap:12px;align-items:center"><button class="btn-ghost" id="invoicePreviewBack" style="min-height:44px">Back to project</button><strong>Invoice preview</strong></div><iframe title="Client invoice" style="flex:1;width:100%;border:0"></iframe>';document.body.appendChild(dialog);dialog.querySelector('button').onclick=function(){dialog.remove();};}dialog.querySelector('iframe').src=url;dialog.querySelector('button').focus();}
 
 function sendProjectInvoice(i){
   var p=gpr();if(!p)return;
@@ -6417,6 +6417,7 @@ function checkInvoiceView(){
     var today=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
     var invNum='INV-'+(p.jobNum||p.id.slice(-6).toUpperCase())+'-'+(msIdx+1);
     var paid=milestonePaid(m);
+    var dueLabel=!paid&&m.dueImmediately?'Due immediately':(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(m.dueDate||'')?'Due: '+fmt(m.dueDate)+', '+m.dueDate.slice(0,4):'');
 
     wrap.innerHTML=
       // Print button
@@ -6467,6 +6468,7 @@ function checkInvoiceView(){
       +'<div style="background:'+(paid?'#EDFAF4':'#EEF2FF')+';border-radius:10px;padding:16px 24px;text-align:right;min-width:200px">'
       +'<div style="font-size:12px;color:#888;margin-bottom:4px">Amount Due</div>'
       +'<div style="font-size:28px;font-weight:900;color:'+(paid?'#2EAA72':'#2858BD')+'">$'+(paid?0:parseFloat(m.amount)).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'</div>'
+      +(dueLabel?'<div style="font-size:12px;color:#555;margin-top:4px">'+escapeHtmlText(dueLabel)+'</div>':'')
       +(paid?'<div style="font-size:12px;color:#2EAA72;font-weight:700;margin-top:4px">&#10003; PAID</div>':'')
       +'</div>'
       +'</div>'
