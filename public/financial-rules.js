@@ -22,6 +22,23 @@
     else if(cost<0||total<0)fail('Use an explicit credit line for negative amounts');
     if(qty<0)fail('Quantity cannot be negative');
   }
+  function itemizeChangeOrder(items){
+    if(!Array.isArray(items)||!items.length)fail('Add a priced change order line first');
+    let baseCents=0,sellCents=0;
+    const rows=items.map(item=>{
+      line(item);
+      const qty=number(item.qty,'Quantity',{min:0,required:true}), unitCost=number(item.unitCost,'Unit cost',{required:true});
+      const markup=number(item.markup,'Markup',{min:0,required:true});
+      if(!qty)fail('Quantity must be greater than 0');
+      const base=Math.round(round(qty*unitCost)*100);
+      const amount=Math.round(round(base/100*(1+markup/100))*100);
+      if(!Number.isSafeInteger(base)||!Number.isSafeInteger(amount))fail('Change order line amount is too large');
+      baseCents+=base;sellCents+=amount;
+      return {desc:String(item.desc||item.description).trim(),amount:amount/100};
+    });
+    if(!Number.isSafeInteger(baseCents)||!Number.isSafeInteger(sellCents))fail('Change order total is too large');
+    return {rows,base:baseCents/100,extra:(sellCents-baseCents)/100,total:sellCents/100};
+  }
   function changed(a,b){return JSON.stringify(a)!==JSON.stringify(b);}
   function validate(kind,doc,before={}){
     const check=(key,fn)=>{if(changed(doc[key],before[key]))fn(doc[key]);};
@@ -35,6 +52,21 @@
       if(changed(doc.date,before.date)||changed(doc.validUntil,before.validUntil))dates(doc.date,doc.validUntil,'Valid-until date');
       const old=before.lineItems||[];(doc.lineItems||[]).forEach((item,i)=>{if(changed(item,old[i]))line(item);});
     }else{
+      const priorCOs=before.changeOrders||[];
+      for(const co of doc.changeOrders||[]){
+        const prior=priorCOs.find(record=>record.id===co.id);
+        if(!changed(co,prior))continue;
+        if(prior&&['Ready for Client Review','Sent to Client','Sent','Approved'].includes(prior.status)){
+          if(['title','description','type','date','lineItems','pricingMode','revision','clientAmount','budgetImpact'].some(key=>changed(co[key],prior[key]))
+             && !(co.status==='Approved'&&co.clientAmount===approvedAmount(prior)&&prior.clientAmount==null&&
+                  ['title','description','type','date','lineItems','pricingMode','revision','budgetImpact'].every(key=>!changed(co[key],prior[key]))))
+            fail('Return a shared change order to Pending before editing it. Approved orders cannot be changed.');
+        }
+        if(co.pricingMode==='itemized-v1'){
+          const price=itemizeChangeOrder(co.lineItems).total;
+          if(price!==approvedAmount(co)||price!==number(co.budgetImpact,'Change order total',{required:true}))fail('Change order line prices must add up to the customer total');
+        }
+      }
       for(const [field,budget,actual] of [['scopeItems','budget','actual'],['choices','budgetAmt','actualAmt'],['costs','budgetAmt','actualAmt']]){
         const old=before[field]||[];
         (doc[field]||[]).forEach((item,i)=>{if(changed(item,old[i])){number(item[budget],'Budget',{min:0});number(item[actual],'Actual cost',{min:0});dates(item.start,item.end);contact(item.assignPhone,'phone');contact(item.assignEmail,'email');}});
@@ -81,7 +113,7 @@
     const contract=p.clientTotal!=null?number(p.clientTotal,'Contract total'):p.estimateTotal!=null?number(p.estimateTotal,'Contract total'):null;
     return {budget:costBudget,spent,remaining:round(costBudget-spent),budgetPercent:costBudget>0?Math.round(spent/costBudget*100):null,contract,scheduled,paid,balance:contract==null?round(scheduled-paid):round(contract-paid),scheduleGap:contract==null?null:round(contract-scheduled)};
   }
-  const api={round,number,contact,dates,line,validate,project,approvedAmount,reconcileApprovals};
+  const api={round,number,contact,dates,line,validate,project,approvedAmount,reconcileApprovals,itemizeChangeOrder};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.CDFinance=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

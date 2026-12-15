@@ -46,3 +46,29 @@ describe('Change-order prices', function(){
     assert.equal(project.paymentMilestones.length,1);
   });
 });
+
+describe('Customer-visible change-order itemization',function(){
+  const F=require('../public/financial-rules');
+  const lines=[
+    {category:'Labor',desc:'Install trim',qty:2,unitCost:85,total:170,markup:20},
+    {category:'Materials',desc:'Trim',qty:3,unitCost:10.01,total:30.03,markup:0},
+    {category:'Other',desc:'Discount',qty:1,unitCost:-15,total:-15,markup:0,isCredit:true}
+  ];
+  it('uses sum of individual selling prices including credits',function(){
+    assert.deepEqual(F.itemizeChangeOrder(lines),{rows:[
+      {desc:'Install trim',amount:204},{desc:'Trim',amount:30.03},{desc:'Discount',amount:-15}
+    ],base:185.03,extra:34,total:219.03});
+  });
+  it('blocks mismatched prices, shared edits and stale approvals',function(){
+    const row={id:'1',title:'Trim',status:'Ready for Client Review',budgetImpact:219.03,clientAmount:219.03,
+      revision:'requoted',pricingMode:'itemized-v1',lineItems:lines};
+    const p={client:'QA',estimateTotal:1000,budget:800,changeOrders:[row]};
+    assert.doesNotThrow(()=>F.validate('projects',p,{}));
+    assert.throws(()=>F.validate('projects',{...p,changeOrders:[{...row,budgetImpact:100}]},{}),/line prices/);
+    assert.throws(()=>F.validate('projects',{...p,changeOrders:[{...row,title:'Changed'}]},p),/Return a shared change order/);
+    assert.throws(()=>applyPortalAction(p,{mode:'portal'},{action:'co-sign',index:0,coId:'1',title:'Trim',amount:219.03,revision:'old'}),/changed/);
+    const publicRow=projection(p,'projects','portal',{}).changeOrders[0];
+    assert.deepEqual(publicRow.customerLines,F.itemizeChangeOrder(lines).rows);
+    assert.equal(publicRow.lineItems,undefined);
+  });
+});

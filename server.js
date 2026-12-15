@@ -4,6 +4,7 @@ const { installDataRoutes } = require('./lib/dataApi');
 const cors = require("cors");
 const path = require("path");
 const { verifyAndComputeCanonical, applyPrimaryMaterialOverrides } = require("./lib/geometryPhase1");
+const { itemizeChangeOrder } = require('./public/financial-rules');
 const { dimensionCatalog, applyAreaTakeoffs, takeoffPrompt } = require('./lib/flatAreaTakeoff');
 const app = express();
 // Railway terminates HTTPS at its edge proxy. Trust only the immediate proxy.
@@ -89,9 +90,7 @@ function buildFlatCOResponse(parsed, body) {
   const { lineItems } = normalizeFlatGeneratedItems(parsed, body.laborRate ?? 85);
   const priced = lineItems.map(({category, desc, qty, unit, unitCost, total}) =>
     ({category, desc, qty, unit, unitCost, total, markup: markupPct}));
-  const baseCost = _round2(priced.reduce((sum, item) => sum + item.total, 0));
-  const markupAmount = _round2(baseCost * markupPct / 100);
-  const finalTotal = _round2(baseCost + markupAmount);
+  const {base:baseCost,extra:markupAmount,total:finalTotal}=itemizeChangeOrder(priced);
   if (!Number.isFinite(finalTotal)) throw new Error('Invalid calculated change-order total.');
   return {title: parsed.title || body.title || '', description: parsed.description || body.description || '',
     lineItems: priced, baseCost, markupPct, markupAmount, budgetImpact: finalTotal, clientTotal: finalTotal, finalTotal};

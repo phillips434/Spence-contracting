@@ -3199,6 +3199,9 @@ function renderProjectPortal(p, est, wrapper){
       html+='<div style="font-size:14px;font-weight:700;color:#1C1C1E;margin-bottom:4px">'+escapeHtmlText(co.title)+'</div>';
       var scope=customerCODescription(co.description);
       if(scope)html+='<div style="font-size:13px;color:#555;margin-bottom:8px;white-space:pre-line">'+escapeHtmlText(scope)+'</div>';
+      (co.customerLines||[]).forEach(function(line){
+        html+='<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px"><span>'+escapeHtmlText(line.desc)+'</span><strong style="white-space:nowrap">'+formatCOClientAmount(line.amount)+'</strong></div>';
+      });
       html+='<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:#2858BD;border-top:1px solid #EEE;padding-top:8px;margin-bottom:12px">';
       html+='<span>Change Order Total</span><span>'+formatCOClientAmount(clientAmt)+'</span></div>';
       html+='<div style="font-size:12px;color:#555;margin-bottom:6px">Your signature below approves this change order and authorizes the additional cost.</div>';
@@ -4096,7 +4099,7 @@ function renderTabBody(p){
         html+='</details>';
       }
       if(co.pricing&&Number.isFinite(co.pricing.directCost)){
-        html+='<div style="font-size:12px;color:#666">Direct cost: $'+formatMoney(co.pricing.directCost)+' · Overhead &amp; profit ('+escapeHtmlText(co.pricing.markupPct)+'%): $'+formatMoney(co.pricing.markupAmount)+'</div>';
+        html+='<div style="font-size:12px;color:#666">Direct cost: $'+formatMoney(co.pricing.directCost)+' · Overhead &amp; profit'+(co.pricing.markupPct==null?'':' ('+escapeHtmlText(co.pricing.markupPct)+'%)')+': $'+formatMoney(co.pricing.markupAmount)+'</div>';
       }
       html+='<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #F0F0F0;margin-top:6px">'+'<span style="font-size:12px;color:#888;font-weight:600">Change Order Total</span>'+'<span style="font-size:14px;font-weight:700;color:#2858BD">$'+(parseFloat(co.clientAmount||co.budgetImpact)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span></div>';
       html+='<div style="display:flex;gap:8px;margin-top:8px;align-items:center">';
@@ -4107,6 +4110,9 @@ function renderTabBody(p){
       html+='<option'+(co.status==="Rejected"?" selected":"")+'>Rejected</option>';
       html+='</select><span class="co-badge" style="background:'+sc3+'22;color:'+sc3+'">'+escapeHtmlText(co.status)+'</span></div>';
       html+='<div style="display:flex;gap:8px;margin-top:10px">';
+      if(['Pending','Rejected','Draft'].includes(co.status)){
+        html+='<button class="btn-sm" type="button" onclick="openCOEdit('+i+')">Edit Change Order</button>';
+      }
       if(co.status==="Pending"){
         html+='<button ontouchend="event.preventDefault();approveCOContractor('+i+');" onclick="approveCOContractor('+i+');" style="flex:1;padding:8px;background:#2EAA72;border:none;border-radius:8px;color:#fff;font-size:12px;font-weight:700;cursor:pointer;min-height:40px">&#10003; Approve</button>';
         html+='<button ontouchend="event.preventDefault();sendCOToClient('+i+');" onclick="sendCOToClient('+i+');" style="flex:1;padding:8px;background:#2858BD;border:none;border-radius:8px;color:#fff;font-size:12px;font-weight:700;cursor:pointer;min-height:40px">&#128228; Open email/text draft</button>';
@@ -4115,7 +4121,7 @@ function renderTabBody(p){
       html+='</div>';
       html+='</div>';});
     html+='<button class="btn-dashed" onclick="showForm(\'coForm\')">+ Add Change Order</button>';
-    html+='<div class="inline-form" id="coForm"><label class="fl" style="margin-bottom:6px">Title</label><input class="fi" id="coTitle" aria-label="Change order title" oninput="changeCOScope()" placeholder="e.g. Add under-cabinet lighting" style="margin-bottom:8px"/><label class="fl" style="margin-bottom:6px">Type</label><select class="fi" id="coType" style="margin-bottom:8px">'+DD.changeOrderTypes.map(function(s){return'<option>'+escapeHtmlText(s)+'</option>';}).join("")+'</select><label class="fl" style="margin-bottom:6px">Description</label><textarea class="fi" id="coDesc" aria-label="Change order description" rows="2" style="margin-bottom:8px" oninput="changeCOScope()"></textarea><div class="fr2" style="margin-bottom:8px"><div><label class="fl" for="coBudget" id="coBudgetLabel">Direct cost before markup ($)</label><input class="fi" id="coBudget" type="number" step="0.01" placeholder="0.00" oninput="updateCOPreview();"/><label style="display:block;font-size:12px;margin-top:5px"><input type="checkbox" id="coFinalOverride" onchange="updateCOPreview()"/> Enter a final price instead</label></div><div><label class="fl">Date</label><input class="fi" id="coDate" type="date"/></div></div><label class="fl" style="margin-bottom:6px">Status</label><select class="fi" id="coStatus" style="margin-bottom:10px"><option>Pending</option><option>Approved</option><option>Rejected</option></select><div id="coPreviewCard" style="display:none;background:#F0F4FF;border-radius:10px;padding:14px;margin-bottom:10px;font-size:13px"></div><div style="font-size:11px;color:#888;margin-bottom:10px;line-height:1.5">\u26a0\ufe0f Review the scope and customer total before saving. Overhead and profit is added to direct cost unless you enter a final price.</div><div class="fbtns"><button class="btn-ghost" onclick="hideForm(\'coForm\')">Cancel</button><button class="btn-dark" style="flex:2" onclick="addCO()">Add</button></div>';
+    html+='<div class="inline-form" id="coForm"><label class="fl" style="margin-bottom:6px">Title</label><input class="fi" id="coTitle" aria-label="Change order title" oninput="changeCOScope()" placeholder="e.g. Add under-cabinet lighting" style="margin-bottom:8px"/><label class="fl" style="margin-bottom:6px">Type</label><select class="fi" id="coType" style="margin-bottom:8px">'+DD.changeOrderTypes.map(function(s){return'<option>'+escapeHtmlText(s)+'</option>';}).join("")+'</select><label class="fl" style="margin-bottom:6px">Description</label><textarea class="fi" id="coDesc" aria-label="Change order description" rows="2" style="margin-bottom:8px" oninput="changeCOScope()"></textarea><div class="fr2" style="margin-bottom:8px"><div id="coManualPricing"><label class="fl" for="coBudget" id="coBudgetLabel">Direct cost before markup ($)</label><input class="fi" id="coBudget" type="number" step="0.01" placeholder="0.00" oninput="updateCOPreview();"/><label style="display:block;font-size:12px;margin-top:5px"><input type="checkbox" id="coFinalOverride" onchange="updateCOPreview()"/> Enter a final price instead</label></div><div><label class="fl">Date</label><input class="fi" id="coDate" type="date"/></div></div><label class="fl" style="margin-bottom:6px">Status</label><select class="fi" id="coStatus" style="margin-bottom:10px"><option>Pending</option><option>Approved</option><option>Rejected</option></select><div id="coLinesEditor"></div><div id="coPreviewCard" style="display:none;background:#F0F4FF;border-radius:10px;padding:14px;margin-bottom:10px;font-size:13px"></div><div style="font-size:11px;color:#888;margin-bottom:10px;line-height:1.5">\u26a0\ufe0f Review the scope and customer total before saving. Overhead and profit is added to direct cost unless you enter a final price.</div><div class="fbtns"><button class="btn-ghost" onclick="hideForm(\'coForm\')">Cancel</button><button class="btn-dark" style="flex:2" id="coSaveButton" onclick="addCO()">Add</button></div>';
     html+='<button class="btn-dark" style="width:100%;background:#1C1C1E;margin-top:8px" ontouchend="event.preventDefault();generateCOWithAI(this);" onclick="generateCOWithAI(this);">&#10024; AI Draft Change Order</button>';
     html+='</div>';
   } else if(currentTab==="comms"){
@@ -4408,19 +4414,112 @@ function resetCOForm(form){
   window._aiCOQuestionState=null;
   window._coDraftItems=[];
   window._coDraftItemsStale=false;
+  form._coEditing=null;
+  form._coItemized=false;
+  form._coLineIndex=null;
+  var save=form.querySelector('#coSaveButton');if(save)save.textContent='Add';
   ['coTitle','coDesc','coBudget','coDate'].forEach(function(id){var el=form.querySelector('#'+id);if(el)el.value='';});
   ['coType','coStatus'].forEach(function(id){var el=form.querySelector('#'+id);if(el)el.selectedIndex=0;});
   var override=form.querySelector('#coFinalOverride');if(override)override.checked=false;
   var desc=form.querySelector('#coDesc');if(desc)desc.rows=2;
   var q=form.querySelector('#coQuestionCard');if(q)q.remove();
+  renderCOEditor();
   updateCOPreview();
 }
 function changeCOScope(){
   window._aiCOQuestionState=null;
   var q=document.getElementById('coQuestionCard');if(q)q.remove();
-  // Keep the editable cost in this draft, but don't save old AI line items after changing the scope.
-  window._coDraftItemsStale=!!(window._coDraftItems||[]).length;
+  // Scope prose and editable pricing are independent; don't delete priced rows on text edits.
   updateCOPreview();
+}
+function openCOEdit(index){
+  if(window._projectSaving)return;
+  var p=gpr(),co=p&&(p.changeOrders||[])[index],form=document.getElementById('coForm');
+  if(!co||!form||!['Pending','Rejected','Draft'].includes(co.status))return;
+  if(form.style.display==='block'&&!confirm('Discard the unsaved change order on screen?'))return;
+  resetCOForm(form);form.style.display='block';
+  form._coEditing=JSON.parse(JSON.stringify(co));
+  form._coItemized=co.pricingMode==='itemized-v1';
+  window._coDraftItems=JSON.parse(JSON.stringify(co.lineItems||[]));
+  document.getElementById('coTitle').value=co.title||'';
+  document.getElementById('coDesc').value=co.description||'';
+  document.getElementById('coDate').value=co.date||'';
+  if(co.type)document.getElementById('coType').value=co.type;
+  document.getElementById('coStatus').value=co.status==='Rejected'?'Rejected':'Pending';
+  document.getElementById('coBudget').value=CDFinance.approvedAmount(co);
+  document.getElementById('coFinalOverride').checked=true;
+  document.getElementById('coSaveButton').textContent='Save Change Order';
+  renderCOEditor();updateCOPreview();
+  form.scrollIntoView({block:'start'});
+}
+function renderCOEditor(){
+  var host=document.getElementById('coLinesEditor'),form=document.getElementById('coForm');
+  if(!host||!form)return;
+  var rows=window._coDraftItems||[];
+  document.getElementById('coManualPricing').style.display=form._coItemized&&rows.length?'none':'';
+  var out='<div style="margin:10px 0"><div class="fl">Line Items</div>';
+  rows.forEach(function(line,i){
+    var amount;
+    try{amount=CDFinance.itemizeChangeOrder([line]).total;}catch(_){amount=null;}
+    out+='<div class="wcard" style="margin:6px 0;padding:9px"><div style="display:flex;justify-content:space-between;gap:10px"><strong style="overflow-wrap:anywhere">'+escapeHtmlText(line.desc||'Line item')+'</strong><strong style="white-space:nowrap">'+(amount===null?'Review':formatCOClientAmount(amount))+'</strong></div>';
+    out+='<div style="margin:4px 0;font-size:12px;color:#666">'+escapeHtmlText(line.category||'Other')+' · '+escapeHtmlText(line.qty)+' '+escapeHtmlText(line.unit)+' × $'+formatMoney(line.unitCost)+' · '+escapeHtmlText(line.markup)+'% markup</div>';
+    out+='<button type="button" class="btn-sm" aria-label="Edit line '+(i+1)+'" onclick="openCOLine('+i+')">Edit</button> <button type="button" class="btn-ghost" aria-label="Remove line '+(i+1)+'" onclick="removeCOLine('+i+')">Remove</button></div>';
+  });
+  if(rows.length&&!form._coItemized)out+='<p style="font-size:12px;color:#666">This draft keeps its saved total until you edit a line. Editing a line uses the line prices to recalculate the total.</p>';
+  if(rows.length&&form._coItemized)out+='<p style="font-size:12px;color:#666">The customer sees the description and selling price for each line, not your costs or markup.</p>';
+  out+='<button type="button" class="btn-dashed" onclick="openCOLine(-1)">+ Add Line Item</button><div id="coLineEditor"></div></div>';
+  host.innerHTML=out;
+}
+function openCOLine(index){
+  var form=document.getElementById('coForm'),host=document.getElementById('coLineEditor');if(!form||!host)return;
+  var line=index<0?{}:(window._coDraftItems||[])[index];if(!line)return;
+  form._coLineIndex=index;
+  var cats=DD.estCategories||['Labor','Materials','Subcontractor','Equipment','Permits & Fees','Allowance','Other'];
+  host.innerHTML='<div class="wcard" style="margin-top:8px"><label class="fl" for="coLineCategory">Category</label><select class="fi" id="coLineCategory">'+cats.map(function(c){return '<option>'+escapeHtmlText(c)+'</option>';}).join('')+'</select>'+
+    '<label class="fl" for="coLineDesc">Line description</label><input class="fi" id="coLineDesc"/>'+
+    '<div class="fr2"><div><label class="fl" for="coLineQty">Quantity</label><input class="fi" id="coLineQty" type="number" min="0" step="any"/></div><div><label class="fl" for="coLineUnit">Unit</label><input class="fi" id="coLineUnit" placeholder="hrs, ea, LS"/></div></div>'+
+    '<div class="fr2"><div><label class="fl" for="coLineCost">Unit cost ($)</label><input class="fi" id="coLineCost" type="number" step="any"/></div><div><label class="fl" for="coLineMarkup">Markup (%)</label><input class="fi" id="coLineMarkup" type="number" min="0" step="any"/></div></div>'+
+    '<label style="display:block;margin:8px 0"><input type="checkbox" id="coLineCredit" onchange="if(this.checked)document.getElementById(&quot;coLineMarkup&quot;).value=0"/> Credit or discount</label>'+
+    '<div id="coLineError" role="alert" style="font-size:12px;color:#B00020"></div><div class="fbtns"><button type="button" class="btn-ghost" onclick="closeCOLine()">Cancel line edit</button><button type="button" class="btn-dark" onclick="saveCOLine()">Save Line</button></div></div>';
+  document.getElementById('coLineCategory').value=cats.includes(line.category)?line.category:cats[0];
+  document.getElementById('coLineDesc').value=line.desc||'';
+  document.getElementById('coLineQty').value=line.qty??1;
+  document.getElementById('coLineUnit').value=line.unit||'LS';
+  document.getElementById('coLineCost').value=line.unitCost??'';
+  document.getElementById('coLineMarkup').value=line.markup??coMarkupPercent();
+  document.getElementById('coLineCredit').checked=!!line.isCredit;
+  document.getElementById('coLineDesc').focus();
+}
+function closeCOLine(){
+  var form=document.getElementById('coForm');if(form)form._coLineIndex=null;
+  var editor=document.getElementById('coLineEditor');if(editor)editor.innerHTML='';
+}
+function saveCOLine(){
+  var form=document.getElementById('coForm');if(!form||form._coLineIndex==null)return;
+  var val=function(id){return document.getElementById(id).value.trim();};
+  var qty=Number(val('coLineQty')),unitCost=Number(val('coLineCost')),markup=Number(val('coLineMarkup'));
+  var credit=document.getElementById('coLineCredit').checked;
+  if(credit){unitCost=-Math.abs(unitCost);markup=0;}
+  var line={category:val('coLineCategory'),desc:val('coLineDesc'),qty:qty,unit:val('coLineUnit'),unitCost:unitCost,
+    total:CDFinance.round(qty*unitCost),markup:markup,isCredit:credit};
+  try{
+    if(!val('coLineCost')||!val('coLineQty')||(!credit&&!val('coLineMarkup')))throw new Error('Enter quantity, unit cost, and markup.');
+    if(!line.unit)throw new Error('Enter the unit, such as hrs, ea, or LS.');
+    CDFinance.itemizeChangeOrder([line]);
+  }catch(e){document.getElementById('coLineError').textContent=e.message;return;}
+  var list=window._coDraftItems||[];
+  if(form._coLineIndex<0)list.push(line);
+  else list[form._coLineIndex]=line;
+  window._coDraftItems=list;form._coItemized=true;
+  closeCOLine();renderCOEditor();updateCOPreview();
+}
+function removeCOLine(index){
+  var form=document.getElementById('coForm'),list=window._coDraftItems||[];
+  if(!form||!list[index])return;
+  if(form._coLineIndex!=null){T('Save or cancel the line you are editing first.');return;}
+  list.splice(index,1);form._coItemized=!!list.length;
+  if(!list.length){document.getElementById('coBudget').value='';document.getElementById('coFinalOverride').checked=false;}
+  renderCOEditor();updateCOPreview();
 }
 function coMarkupPercent(){
   var raw=(DD.aiProfile||{}).markup;
@@ -4483,7 +4582,8 @@ async function runCOGenerationRequest(title, desc, btn, state){
     document.getElementById('coFinalOverride').checked=false;
     window._coDraftItems=result.lineItems;
     window._coDraftItemsStale=false;
-    updateCOPreview();
+    state.form._coItemized=true;
+    closeCOLine();renderCOEditor();updateCOPreview();
     T('Change order drafted. Review scope and total before saving.');
   } finally {clearTimeout(timer);}
 }
@@ -4537,6 +4637,8 @@ async function generateCOWithAI(btn, continuing){
   if(!combined){T('Enter a title or description first, then tap AI Draft.');return;}
   var previous=window._aiCOQuestionState;
   if(previous&&previous.busy&&isCurrentCORequest(previous))return;
+  if(form._coLineIndex!=null){T('Save or cancel the line you are editing before generating.');return;}
+  if(!continuing&&(window._coDraftItems||[]).length&&!confirm('Replace the current lines with a new AI draft?'))return;
   var state={form:form,projectId:p.id,originalPrompt:combined,questions:[],history:[],busy:true};
   var prompt=combined;
   if(continuing){
@@ -4590,7 +4692,7 @@ function signCOBtn(btn){
     var p=rememberProjectSnapshot(doc.data());
     var co=(p.changeOrders||[])[coIdx];if(!co)return;
     if(CD_USE_POSTGRES){
-      return publicPortalAction('projects',projectId,{action:'co-sign',index:coIdx,coId:co.id||'',title:co.title,amount:CDFinance.approvedAmount(co),name:name,signature:canvas.toDataURL('image/png')}).then(function(j){var wrapper=document.getElementById('clientWrapper');if(wrapper)renderProjectPortal(j.document,null,wrapper);}).catch(function(err){T('Error saving approval: '+err.message);});
+      return publicPortalAction('projects',projectId,{action:'co-sign',index:coIdx,coId:co.id||'',title:co.title,amount:CDFinance.approvedAmount(co),revision:co.revision||null,name:name,signature:canvas.toDataURL('image/png')}).then(function(j){var wrapper=document.getElementById('clientWrapper');if(wrapper)renderProjectPortal(j.document,null,wrapper);}).catch(function(err){T('Error saving approval: '+err.message);});
     }
     // Mark CO approved
     co.status='Approved';
@@ -4748,6 +4850,11 @@ function renderCOItemPricingBreakdown(li, laborRate){
   return out;
 }
 function getCOPricing(){
+  var form=document.getElementById('coForm');
+  if(form&&form._coItemized){
+    try {var itemized=CDFinance.itemizeChangeOrder(window._coDraftItems||[]);return Object.assign({markup:null,itemized:true},itemized);}
+    catch(e){return {base:null,total:null,extra:0,error:e.message};}
+  }
   var input=document.getElementById('coBudget'),override=document.getElementById('coFinalOverride');
   var entered=input&&String(input.value).trim()!==''?Number(input.value):null;
   var markup=coMarkupPercent();
@@ -4783,7 +4890,7 @@ function updateCOPreview(){
       itemsHtml+='<div style="padding:6px 0;border-bottom:1px solid #E8EEFF">'
         +'<div style="display:flex;justify-content:space-between;gap:12px">'
         +'<span style="color:#333;flex:1">'+escapeHtmlText(li && li.desc ? li.desc : 'Line item')+'</span>'
-        +'<span style="font-weight:600;color:#1C1C1E">$'+formatMoney(total)+'</span>'
+        +'<span style="font-weight:600;color:#1C1C1E">'+(price.itemized?formatCOClientAmount(price.rows[items.indexOf(li)].amount):'$'+formatMoney(total))+'</span>'
         +'</div>'
         +renderCOItemPricingBreakdown(li, laborRate)
         +'</div>';
@@ -4800,7 +4907,7 @@ function updateCOPreview(){
   var out='<div style="font-weight:700;font-size:14px;color:#1C1C1E;margin-bottom:6px">'+escapeHtmlText(title)+'</div>';
   if(status) out+='<div style="font-size:11px;color:#2858BD;font-weight:600;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">'+escapeHtmlText(status)+'</div>';
   if(scopeText) out+='<div style="color:#555;margin-bottom:8px;line-height:1.5">'+escapeHtmlText(scopeText)+'</div>';
-  if(itemsHtml){
+  if(itemsHtml&&!price.itemized){
     out+='<div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Line Items</div>';
     out+=itemsHtml;
   }
@@ -4811,7 +4918,7 @@ function updateCOPreview(){
     out+='<div style="margin-top:10px;padding:8px 10px;background:#EEF3FF;border-radius:8px;font-size:12px;color:#1C1C1E;border:1px solid #D9E4FF">'
       +'<div style="display:flex;justify-content:space-between;gap:12px"><span>Base Cost</span><span><strong>$'+formatMoney(baseCostFromItems)+'</strong></span></div>';
     if(markupAmount>0){
-      out+='<div style="display:flex;justify-content:space-between;gap:12px;margin-top:4px"><span>Overhead &amp; profit (' + markupPct + '%)</span><span><strong>$'+formatMoney(markupAmount)+'</strong></span></div>';
+      out+='<div style="display:flex;justify-content:space-between;gap:12px;margin-top:4px"><span>Overhead &amp; profit'+(markupPct==null?'':' ('+markupPct+'%)')+'</span><span><strong>$'+formatMoney(markupAmount)+'</strong></span></div>';
     }
     out+='</div>';
   }
@@ -4830,22 +4937,30 @@ function addCO(){if(typeof window!=='undefined'&&window._projectSaving)return;
   var p=gpr();if(!p)return;
   var state=window._aiCOQuestionState;
   if(state&&state.busy&&isCurrentCORequest(state)){T('Wait for AI to finish before saving.');return;}
+  var form=document.getElementById('coForm'),editing=form&&form._coEditing;
+  if(form&&form._coLineIndex!=null){T('Save or cancel the line you are editing first.');return;}
   var price=getCOPricing();
-  if(price.total===null){T('Enter a cost or final price before saving.');return;}
+  if(price.total===null){T(price.error||'Enter a cost or final price before saving.');return;}
   p.changeOrders=p.changeOrders||[];
-  var coData={id:("co-"+Date.now()+"-"+Math.random().toString(16).slice(2,8)),
+  var index=editing?p.changeOrders.findIndex(function(co){return editing.id?co.id===editing.id:JSON.stringify(co)===JSON.stringify(editing);}):-1;
+  if(editing&&(index<0||JSON.stringify(p.changeOrders[index])!==JSON.stringify(editing))){
+    T('This change order changed while it was open. Reopen it before saving.');return;
+  }
+  var coData=Object.assign({},editing||{id:("co-"+Date.now()+"-"+Math.random().toString(16).slice(2,8))},{
     title:title,
     type:document.getElementById("coType").value,
-    description:document.getElementById("coDesc").value.trim(),
+    description:price.itemized?customerCODescription(document.getElementById("coDesc").value):document.getElementById("coDesc").value.trim(),
     budgetImpact:price.total,
     clientAmount:price.total,
+    revision:crypto.randomUUID(),
     pricing:price.base===null?null:{directCost:price.base,markupPct:price.markup,markupAmount:price.extra},
+    pricingMode:price.itemized?'itemized-v1':null,
     date:document.getElementById("coDate").value,
     status:document.getElementById("coStatus").value,
-    lineItems:window._coDraftItemsStale?[]:(window._coDraftItems||[])};
-  p.changeOrders.push(coData);
+    lineItems:window._coDraftItems||[]});
+  if(editing)p.changeOrders[index]=coData;else p.changeOrders.push(coData);
   if(coData.status==='Approved'){ensureApprovedCOFinancialAccounting(p,coData,coData.budgetImpact,{includeBudget:true});coData.approvedAt=Date.now();}
-  saveP(p,"Change order '"+title+"' added to "+p.client);
+  return saveP(p,"Change order '"+title+"' "+(editing?"updated":"added")+" for "+p.client);
 }
 function delCO(i){var p=gpr();if(p.changeOrders[i].status==='Approved'){T('Approved change orders cannot be deleted. Add a credit change order to reverse the amount.');return;}if(!confirm('Delete this change order?'))return;p.changeOrders.splice(i,1);return saveP(p);}
 
