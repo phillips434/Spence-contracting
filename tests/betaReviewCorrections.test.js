@@ -58,9 +58,9 @@ describe('beta review financial regressions',()=>{
   const p={id:'qa',changeOrders:[{title:'QA',status:'Pending'}]},before=JSON.stringify(p);let notices=0;
   const c=load(['sendCOToClient'],{gpr:()=>p,T:()=>notices++,CD_USE_POSTGRES:true,prepareSharedLink:()=>assert.fail('token created'),saveP:()=>assert.fail('saved')});c.sendCOToClient(0);assert.equal(JSON.stringify(p),before);assert.equal(notices,1);
  });
- it('preparing a change order draft permits review without claiming delivery',()=>{
+ it('preparing a change order draft permits review without claiming delivery',async()=>{
   const p={id:'qa',client:'QA',clientEmail:'qa@example.invalid',changeOrders:[{title:'QA',status:'Pending',budgetImpact:25}]};let activity='';
-  const c=load(['sendCOToClient'],{gpr:()=>p,window:{location:{href:'https://fixture.invalid/'}},DD:{},saveP:(_p,text)=>activity=text});c.sendCOToClient(0);
+  const c=load(['customerCODescription','formatCOClientAmount','formatMoney','sendCOToClient'],{CDFinance:require('../public/financial-rules'),gpr:()=>p,window:{location:{href:'https://fixture.invalid/'}},DD:{},saveP:async(_p,text)=>activity=text});await c.sendCOToClient(0);
   assert.equal(p.changeOrders[0].status,'Ready for Client Review');assert.equal(p.changeOrders[0].sentAt,undefined);assert.equal(p.changeOrders[0].deliveryState,'draft-opened');assert.match(activity,/delivery not confirmed/);
  });
  it('renders the corrected pipeline and overdue payment alert from canonical payment records',()=>{

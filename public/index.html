@@ -3194,40 +3194,13 @@ function renderProjectPortal(p, est, wrapper){
     html+='<div style="font-size:15px;font-weight:700;color:#1C1C1E;margin-bottom:12px">&#128221; Change Orders — Action Required</div>';
     sentCOs.forEach(function(co){
       var coIdx=(p.changeOrders||[]).indexOf(co);
-      var clientAmt=parseFloat(co.clientAmount||co.budgetImpact)||0;
+      var clientAmt=CDFinance.approvedAmount(co);
       html+='<div style="background:#F8F9FF;border-radius:12px;padding:16px;margin-bottom:12px">';
       html+='<div style="font-size:14px;font-weight:700;color:#1C1C1E;margin-bottom:4px">'+escapeHtmlText(co.title)+'</div>';
-      if(co.description){
-        var _sm=['Line Item Summary','--- SCOPE','SCOPE AND PRICING','Contract Total:'];
-        var _st=co.description;
-        _sm.forEach(function(mk){var mi=_st.indexOf(mk);if(mi>0)_st=_st.slice(0,mi).trim();});
-        if(_st) html+='<div style="font-size:13px;color:#555;margin-bottom:8px">'+_st+'</div>';
-      }
-      // Parse line items from co.description first; fall back to co.lineItems
-      var _pItems=[];
-      if(co.description){
-        var _pRe=/^[\u2022\-]\s*(.+?)\s*\u2014\s*(-?\$[\d,]+)$/;
-        co.description.split('\n').forEach(function(_ln){
-          var _m=_ln.trim().match(_pRe);if(_m)_pItems.push({desc:_m[1],amt:_m[2]});
-        });
-      }
-      if(!_pItems.length&&co.lineItems&&co.lineItems.length){
-        co.lineItems.forEach(function(li){
-          _pItems.push({desc:li.desc,amt:'$'+(parseFloat(li.total)||0).toLocaleString()});
-        });
-      }
-      if(_pItems.length){
-        var _piHtml='';
-        _pItems.forEach(function(it){
-          var _c=it.amt.indexOf('-')!==-1?'#C0392B':'#444';
-          _piHtml+='<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid #F5F5F5">'+
-                    '<span style="color:#444">'+escapeHtmlText(it.desc)+'</span>'+
-                    '<span style="font-weight:600;color:'+_c+'">'+it.amt+'</span></div>';
-        });
-        html+='<div style="margin-bottom:8px">'+_piHtml+'</div>';
-      }
+      var scope=customerCODescription(co.description);
+      if(scope)html+='<div style="font-size:13px;color:#555;margin-bottom:8px;white-space:pre-line">'+escapeHtmlText(scope)+'</div>';
       html+='<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:#2858BD;border-top:1px solid #EEE;padding-top:8px;margin-bottom:12px">';
-      html+='<span>Change Order Total</span><span>+$'+clientAmt.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span></div>';
+      html+='<span>Change Order Total</span><span>'+formatCOClientAmount(clientAmt)+'</span></div>';
       html+='<div style="font-size:12px;color:#555;margin-bottom:6px">Your signature below approves this change order and authorizes the additional cost.</div>';
       html+='<input id="coSigName'+coIdx+'" type="text" placeholder="Your full name" style="width:100%;padding:10px;border:1.5px solid #DDD;border-radius:8px;font-size:14px;box-sizing:border-box;margin-bottom:8px"/>';
       html+='<div style="position:relative;margin-bottom:8px"><canvas id="coSigCanvas'+coIdx+'" class="sig-canvas" style="width:100%;height:120px;border-radius:8px"></canvas>';
@@ -3250,7 +3223,7 @@ function renderProjectPortal(p, est, wrapper){
       html+='<div><div style="font-size:13px;font-weight:700;color:#1C1C1E">'+escapeHtmlText(co.title)+'</div>';
       if(co.clientSignedBy) html+='<div style="font-size:11px;color:#2EAA72;margin-top:2px">&#10003; Signed by '+escapeHtmlText(co.clientSignedBy)+'</div>';
       html+='</div>';
-      html+='<span style="font-size:13px;font-weight:700;color:#2EAA72">+$'+(parseFloat(co.clientAmount||co.budgetImpact)||0).toLocaleString()+'</span>';
+      html+='<span style="font-size:13px;font-weight:700;color:#2EAA72">'+formatCOClientAmount(CDFinance.approvedAmount(co))+'</span>';
       html+='</div>';
     });
     html+='</div>';
@@ -4116,7 +4089,16 @@ function renderTabBody(p){
           html+='<button onclick="var _el=document.getElementById(\''+_did2+'\');_el.style.display=_el.style.display===\'none\'?\'block\':\'none\'" style="background:none;border:1px solid #DDD;border-radius:6px;padding:4px 10px;font-size:11px;color:#888;cursor:pointer;margin-bottom:6px">&#9776; View Detail</button>';
           html+='<div id="'+_did2+'" style="display:none;margin-top:6px;background:#F8F8F8;border-radius:6px;padding:8px;font-size:11px;color:#666;white-space:pre-line">'+escapeHtmlText(co.description)+'</div>';
         }
-      }html+='<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #F0F0F0;margin-top:6px">'+'<span style="font-size:12px;color:#888;font-weight:600">Change Order Total</span>'+'<span style="font-size:14px;font-weight:700;color:#2858BD">$'+(parseFloat(co.clientAmount||co.budgetImpact)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span></div>';
+      }
+      if(Array.isArray(co.lineItems)&&co.lineItems.length&&(!co.description||!co.description.includes('Line Item Summary'))){
+        html+='<details style="margin-bottom:8px"><summary>Direct-cost line items</summary>';
+        co.lineItems.forEach(function(li){html+='<div style="font-size:12px;padding:4px 0">'+escapeHtmlText(li.desc)+' · $'+formatMoney(li.total)+'</div>';});
+        html+='</details>';
+      }
+      if(co.pricing&&Number.isFinite(co.pricing.directCost)){
+        html+='<div style="font-size:12px;color:#666">Direct cost: $'+formatMoney(co.pricing.directCost)+' · Overhead &amp; profit ('+escapeHtmlText(co.pricing.markupPct)+'%): $'+formatMoney(co.pricing.markupAmount)+'</div>';
+      }
+      html+='<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #F0F0F0;margin-top:6px">'+'<span style="font-size:12px;color:#888;font-weight:600">Change Order Total</span>'+'<span style="font-size:14px;font-weight:700;color:#2858BD">$'+(parseFloat(co.clientAmount||co.budgetImpact)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span></div>';
       html+='<div style="display:flex;gap:8px;margin-top:8px;align-items:center">';
       html+='<select class="fi" style="font-size:13px;padding:8px;flex:1" onchange="updateCOStatus('+i+',this.value)">';
       html+='<option'+(co.status==="Pending"?" selected":"")+'>Pending</option>';
@@ -4133,7 +4115,7 @@ function renderTabBody(p){
       html+='</div>';
       html+='</div>';});
     html+='<button class="btn-dashed" onclick="showForm(\'coForm\')">+ Add Change Order</button>';
-    html+='<div class="inline-form" id="coForm"><label class="fl" style="margin-bottom:6px">Title</label><input class="fi" id="coTitle" placeholder="e.g. Add under-cabinet lighting" style="margin-bottom:8px"/><label class="fl" style="margin-bottom:6px">Type</label><select class="fi" id="coType" style="margin-bottom:8px">'+DD.changeOrderTypes.map(function(s){return'<option>'+escapeHtmlText(s)+'</option>';}).join("")+'</select><label class="fl" style="margin-bottom:6px">Description</label><textarea class="fi" id="coDesc" rows="2" style="margin-bottom:8px" oninput="window._coDraftItemsStale=true;updateCOPreview();"></textarea><div class="fr2" style="margin-bottom:8px"><div><label class="fl">Cost Impact ($)</label><input class="fi" id="coBudget" type="number" placeholder="0" oninput="updateCOPreview();"/></div><div><label class="fl">Date</label><input class="fi" id="coDate" type="date"/></div></div><label class="fl" style="margin-bottom:6px">Status</label><select class="fi" id="coStatus" style="margin-bottom:10px"><option>Pending</option><option>Approved</option><option>Rejected</option></select><div id="coPreviewCard" style="display:none;background:#F0F4FF;border-radius:10px;padding:14px;margin-bottom:10px;font-size:13px"></div><div style="font-size:11px;color:#888;margin-bottom:10px;line-height:1.5">\u26a0\ufe0f Review and adjust the scope and total before saving. Your edited total will be used.</div><div class="fbtns"><button class="btn-ghost" onclick="hideForm(\'coForm\')">Cancel</button><button class="btn-dark" style="flex:2" onclick="addCO()">Add</button></div>';
+    html+='<div class="inline-form" id="coForm"><label class="fl" style="margin-bottom:6px">Title</label><input class="fi" id="coTitle" aria-label="Change order title" oninput="changeCOScope()" placeholder="e.g. Add under-cabinet lighting" style="margin-bottom:8px"/><label class="fl" style="margin-bottom:6px">Type</label><select class="fi" id="coType" style="margin-bottom:8px">'+DD.changeOrderTypes.map(function(s){return'<option>'+escapeHtmlText(s)+'</option>';}).join("")+'</select><label class="fl" style="margin-bottom:6px">Description</label><textarea class="fi" id="coDesc" aria-label="Change order description" rows="2" style="margin-bottom:8px" oninput="changeCOScope()"></textarea><div class="fr2" style="margin-bottom:8px"><div><label class="fl" for="coBudget" id="coBudgetLabel">Direct cost before markup ($)</label><input class="fi" id="coBudget" type="number" step="0.01" placeholder="0.00" oninput="updateCOPreview();"/><label style="display:block;font-size:12px;margin-top:5px"><input type="checkbox" id="coFinalOverride" onchange="updateCOPreview()"/> Enter a final price instead</label></div><div><label class="fl">Date</label><input class="fi" id="coDate" type="date"/></div></div><label class="fl" style="margin-bottom:6px">Status</label><select class="fi" id="coStatus" style="margin-bottom:10px"><option>Pending</option><option>Approved</option><option>Rejected</option></select><div id="coPreviewCard" style="display:none;background:#F0F4FF;border-radius:10px;padding:14px;margin-bottom:10px;font-size:13px"></div><div style="font-size:11px;color:#888;margin-bottom:10px;line-height:1.5">\u26a0\ufe0f Review the scope and customer total before saving. Overhead and profit is added to direct cost unless you enter a final price.</div><div class="fbtns"><button class="btn-ghost" onclick="hideForm(\'coForm\')">Cancel</button><button class="btn-dark" style="flex:2" onclick="addCO()">Add</button></div>';
     html+='<button class="btn-dark" style="width:100%;background:#1C1C1E;margin-top:8px" ontouchend="event.preventDefault();generateCOWithAI(this);" onclick="generateCOWithAI(this);">&#10024; AI Draft Change Order</button>';
     html+='</div>';
   } else if(currentTab==="comms"){
@@ -4239,9 +4221,18 @@ function renderTabBody(p){
   }
 }
 function switchTLView(mode,btn){document.querySelectorAll(".vt-btn").forEach(function(b){b.classList.remove("on");});btn.classList.add("on");var p=gpr();if(!p)return;var el=document.getElementById("tlContent");if(el)el.innerHTML=mode==="gantt"?renderGantt(p):renderCalendar(p);}
-function showForm(id){var el=document.getElementById(id);if(el)el.style.display="block";}
+function showForm(id){
+  var el=document.getElementById(id);
+  if(!el)return;
+  if(id==='coForm' && el.style.display!=='block')resetCOForm(el);
+  el.style.display='block';
+}
 function hideForm(id){
-  if(id==='coForm'){var c=document.getElementById('coPreviewCard');if(c)c.style.display='none';window._coDraftItems=[];window._coDraftItemsStale=false;}var el=document.getElementById(id);if(el)el.style.display="none";}
+  var el=document.getElementById(id);
+  if(!el)return;
+  if(id==='coForm')resetCOForm(el);
+  el.style.display='none';
+}
 
 function addScopeItem(){if(typeof window!=='undefined'&&window._projectSaving)return;var sel=document.getElementById("siSel"),desc=sel.value==="__c__"?document.getElementById("siCustom").value.trim():sel.value;if(!desc){alert("Enter a description.");return;}var p=gpr();p.scopeItems=p.scopeItems||[];var member=(DD.team||[]).find(function(m){return m.name===document.getElementById("siAssign").value;});p.scopeItems.push({id:crypto.randomUUID(),desc:desc,start:document.getElementById("siSt").value,end:document.getElementById("siEn").value,budget:parseFloat(document.getElementById("siBud").value)||0,actual:parseFloat(document.getElementById("siAct").value)||0,complete:"Not Started",assignTo:document.getElementById("siAssign").value,assignPhone:member?member.phone||"":"",assignEmail:member?member.email||"":""});linkProjectCost(p,p.scopeItems[p.scopeItems.length-1],"scope");saveP(p,"Scope item '"+desc+"' added to "+p.client);}
 function delScopeItem(i){if(!confirm("Delete scope item?"))return;var p=gpr();p.scopeItems.splice(i,1);saveP(p);}
@@ -4349,6 +4340,16 @@ function delComm(i){
   p.commsLog.splice(i,1);
   saveP(p);
 }
+function customerCODescription(description){
+  var text=String(description||'');
+  ['Line Item Summary','--- SCOPE','SCOPE AND PRICING','Contract Total:'].forEach(function(marker){
+    var index=text.indexOf(marker);if(index>=0)text=text.slice(0,index);
+  });
+  return text.trim();
+}
+function formatCOClientAmount(amount){
+  return (amount<0?'−':'')+'$'+formatMoney(Math.abs(amount));
+}
 function sendCOToClient(i){
   var p=gpr();if(!p)return;
   var co=p.changeOrders[i];if(!co||co.status==='Approved')return;if(!co)return;
@@ -4356,20 +4357,19 @@ function sendCOToClient(i){
   if(typeof CD_USE_POSTGRES!=='undefined'&&CD_USE_POSTGRES&&prepareSharedLink('portal',p.id,{},function(){sendCOToClient(i);}))return;var url=(typeof CD_USE_POSTGRES!=='undefined'&&CD_USE_POSTGRES)?preparedSharedLink('portal',p.id,{}):window.location.href.split('?')[0]+'?portal='+p.id;
   var msg='Hi '+p.client+',\n\nA change order on your project requires your approval:\n\n'+
     'Change Order: '+co.title+'\n'+
-    (co.description?'Details: '+co.description+'\n':'')+
-    'Change Order Total: +$'+(parseFloat(co.clientAmount||co.budgetImpact)||0).toLocaleString()+'\n\n'+
+    (customerCODescription(co.description)?'Details: '+customerCODescription(co.description)+'\n':'')+
+    'Change Order Total: '+formatCOClientAmount(CDFinance.approvedAmount(co))+'\n\n'+
     'Please review and sign here:\n'+url+
     '\n\nThank you,\n'+(DD.companyName||'Contractor Desk');
   // Preparing a draft permits review, but does not confirm external delivery.
   co.status='Ready for Client Review';
   co.deliveryState='draft-opened';
   co.draftedAt=Date.now();
-  saveP(p,'Change order email/text draft prepared; delivery not confirmed.');
-  var phone=p.clientPhone||'';
-  var email=p.clientEmail||'';
-  if(phone){window.location.href='sms:'+phone+'?body='+encodeURIComponent(msg);}
-  else if(email){window.location.href='mailto:'+email+'?subject=Change Order Requires Your Approval&body='+encodeURIComponent(msg);}
-  else{T('No client phone or email on file. Add contact info to this project first.');}
+  return saveP(p,'Change order email/text draft prepared; delivery not confirmed.').then(function(){
+    var phone=p.clientPhone||'',email=p.clientEmail||'';
+    if(phone){window.location.href='sms:'+phone+'?body='+encodeURIComponent(msg);}
+    else if(email){window.location.href='mailto:'+email+'?subject=Change Order Requires Your Approval&body='+encodeURIComponent(msg);}
+  }).catch(function(){ /* saveP already reports the failure; don't open a composer. */ });
 }
 function clearCOCanvas(idx){
   var c=document.getElementById('coSigCanvas'+idx);
@@ -4404,6 +4404,29 @@ function ensureApprovedCOFinancialAccounting(project, co, clientAmt, options){
   if(initialClientTotal!==null)p.clientTotal=initialClientTotal+amount;
   return true;
 }
+function resetCOForm(form){
+  window._aiCOQuestionState=null;
+  window._coDraftItems=[];
+  window._coDraftItemsStale=false;
+  ['coTitle','coDesc','coBudget','coDate'].forEach(function(id){var el=form.querySelector('#'+id);if(el)el.value='';});
+  ['coType','coStatus'].forEach(function(id){var el=form.querySelector('#'+id);if(el)el.selectedIndex=0;});
+  var override=form.querySelector('#coFinalOverride');if(override)override.checked=false;
+  var desc=form.querySelector('#coDesc');if(desc)desc.rows=2;
+  var q=form.querySelector('#coQuestionCard');if(q)q.remove();
+  updateCOPreview();
+}
+function changeCOScope(){
+  window._aiCOQuestionState=null;
+  var q=document.getElementById('coQuestionCard');if(q)q.remove();
+  // Keep the editable cost in this draft, but don't save old AI line items after changing the scope.
+  window._coDraftItemsStale=!!(window._coDraftItems||[]).length;
+  updateCOPreview();
+}
+function coMarkupPercent(){
+  var raw=(DD.aiProfile||{}).markup;
+  var percent=raw==null||String(raw).trim()===''?20:Number(raw);
+  return Number.isFinite(percent)&&percent>=0?percent:20;
+}
 function renderCOQuestionUI(questions){
   var form=document.getElementById('coForm');
   if(!form)return;
@@ -4412,15 +4435,15 @@ function renderCOQuestionUI(questions){
   var html='<div id="coQuestionCard" style="margin-top:12px;padding:12px;border:1px solid #CFE0FF;background:#F6F9FF;border-radius:10px">';
   html+='<div style="font-size:12px;color:#2858BD;font-weight:700;margin-bottom:8px">Need a few more details before this Change Order is ready.</div>';
   (questions||[]).forEach(function(q, idx){
-    html+='<div style="font-size:12px;color:#333;margin-bottom:6px">'+(idx+1)+'. '+q+'</div>';
+    html+='<div style="font-size:12px;color:#333;margin-bottom:6px">'+(idx+1)+'. '+escapeHtmlText(q)+'</div>';
   });
   html+='<textarea id="coQuestionAnswer" rows="3" class="fi" placeholder="Answer here..." style="margin-top:8px;margin-bottom:8px"></textarea>';
-  html+='<button type="button" class="btn-dark" style="width:100%" onclick="generateCOWithAI(this)">Continue</button>';
+  html+='<button type="button" class="btn-dark" style="width:100%" onclick="generateCOWithAI(this,true)">Continue</button>';
   html+='</div>';
   form.insertAdjacentHTML('beforeend', html);
 }
 function buildCOGenerationRequestContext(title, desc, questionState){
-  var state = questionState || (window._aiCOQuestionState || {active:false,originalPrompt:'',questions:[],history:[]});
+  var state = questionState || {active:false,originalPrompt:'',questions:[],history:[]};
   var immutableOriginalScope = (state && typeof state.originalPrompt === 'string' && state.originalPrompt.trim()) ? state.originalPrompt.trim() : ((title||'')+(desc?((title?' - ':'')+desc):''));
   var combined = immutableOriginalScope;
   var questionContext={
@@ -4432,90 +4455,42 @@ function buildCOGenerationRequestContext(title, desc, questionState){
     authoritativeLabor: deriveAuthoritativeLaborFromScope(combined, questionContext.history)
   };
 }
-function runCOGenerationRequest(title, desc, btnEl, questionState){
+async function runCOGenerationRequest(title, desc, btn, state){
   var p=gpr();if(!p)return;
-  var btn=btnEl||document.querySelector('.co-ai-btn');if(btn){btn.disabled=true;btn.textContent='Drafting...';}
   var profile=DD.aiProfile||{};
-  var markup=profile.markup!=null?parseFloat(profile.markup):20;
-  if(!Number.isFinite(markup))markup=20;
-  var lr=parseFloat(profile.laborRate)||85;
-  var histCtx2=buildHistoricalContext();
   var origEst=estimates.find(function(e){return e.projectId===p.id||e.id===p.estimateId;});
   var origItems=origEst?(origEst.lineItems||[]).slice(0,6).map(function(li){return (li.category||'')+': '+li.desc+' @$'+li.unitCost+'/'+li.unit;}).join('; '):'';
-  var _coCtrl=new AbortController();
-  var _coTimeout=setTimeout(function(){_coCtrl.abort();},25000);
-  var preservedContext=buildCOGenerationRequestContext(title, desc, questionState);
-  var immutableOriginalScope = preservedContext.questionContext.originalPrompt || ((title||'')+(desc?((title?' - ':'')+desc):''));
-  if(window && window._aiCOQuestionState){
-    window._aiCOQuestionState={active:false,originalPrompt:immutableOriginalScope,questions:[],history:(questionState && Array.isArray(questionState.history) ? questionState.history.slice() : [])};
-  }
-  var authoritativeLabor=preservedContext.authoritativeLabor;
-  var questionContext=preservedContext.questionContext;
-  fetch('/api/estimate',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({
-      mode:'change-order-generate',
-      max_tokens:1200,
-      laborRate:lr,
-      markup:markup,
-      location:profile.location||'',
-      title:title,
-      description:immutableOriginalScope,
-      originalEstimateContext:origItems,
-      histCtx:histCtx2,
-      questionContext:questionContext,
-      authoritativeLabor:authoritativeLabor,
-      messages:[{role:'user',content:immutableOriginalScope}] 
-    }),
-    signal:_coCtrl.signal
-  }).then(function(r){clearTimeout(_coTimeout);return r.json();})
-  .then(function(data){
-    if(data && (data.action === 'error' || data.error)){
-      T(data.message || data.error || 'Server returned an error.');
-      return;
+  var ctx=buildCOGenerationRequestContext(title,desc,state);
+  if(btn)btn.textContent='Drafting…';
+  var ctrl=new AbortController();
+  var timer=setTimeout(function(){ctrl.abort();},60000);
+  try {
+    var response=await fetch('/api/estimate',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode:'change-order-generate',laborRate:parseFloat(profile.laborRate)||85,
+        markup:coMarkupPercent(),location:profile.location||'',title:title,description:desc,prompt:ctx.questionContext.originalPrompt,
+        originalEstimateContext:origItems,questionContext:ctx.questionContext,authoritativeLabor:ctx.authoritativeLabor}),
+      signal:ctrl.signal});
+    var result=await response.json();
+    if(!isCurrentCORequest(state))return;
+    if(result.error||result.action==='error')throw new Error(result.message||result.error);
+    if(!Array.isArray(result.lineItems)||!result.lineItems.length||!Number.isFinite(result.baseCost)||!Number.isFinite(result.finalTotal)){
+      throw new Error('AI did not return a valid priced change order.');
     }
-    var parsed = data && Array.isArray(data.lineItems) ? data : null;
-    if(!parsed){
-      var text=(data&&(data.content&&data.content[0]&&data.content[0].text))||'';
-      var stripped=text.replace(/```json/gi,'').replace(/```/g,'').trim();
-      var jsonMatch=stripped.match(/\{[\s\S]*\}/);
-      if(!jsonMatch){
-        T('AI response did not contain valid JSON — try again');
-        return;
-      }
-      try{parsed=JSON.parse(jsonMatch[0]);}
-      catch(pe){
-        T('AI response could not be parsed — try again');
-        return;
-      }
-    }
-    if(document.getElementById('coTitle')) document.getElementById('coTitle').value=parsed.title||title;
-    var clientTotal = Number(parsed.finalTotal ?? parsed.clientTotal ?? parsed.budgetImpact ?? 0);
-    if (document.getElementById('coBudget')) document.getElementById('coBudget').value = clientTotal;
-    parsed.budgetImpact = clientTotal;
-    parsed.clientTotal = clientTotal;
-    if (parsed.finalTotal === undefined || parsed.finalTotal === null) {
-      parsed.finalTotal = clientTotal;
-    }
-    var detailDesc=(parsed.description||'')+'\n\nLine Item Summary';
-    if(parsed.lineItems&&parsed.lineItems.length){
-      parsed.lineItems.forEach(function(li){
-        var total=Number(li.total)||0;
-        detailDesc+='\n\u2022 '+(li.desc||'Line item')+' \u2014 $'+Math.round(total).toLocaleString();
-      });
-      if(!parsed.budgetImpact){
-        parsed.budgetImpact=parsed.lineItems.reduce(function(s,li){return s+(Number(li.total)||0);},0);
-      }
-    }
-    if(document.getElementById('coDesc')) document.getElementById('coDesc').value=detailDesc;
-    if(document.getElementById('coDesc')) document.getElementById('coDesc').rows=8;
-    window._coDraftItems=parsed.lineItems||[];
+    var titleEl=document.getElementById('coTitle'),descEl=document.getElementById('coDesc');
+    titleEl.value=result.title||title;
+    descEl.value=result.description||desc;descEl.rows=8;
+    document.getElementById('coBudget').value=result.baseCost.toFixed(2);
+    document.getElementById('coFinalOverride').checked=false;
+    window._coDraftItems=result.lineItems;
     window._coDraftItemsStale=false;
     updateCOPreview();
-    T('Change order drafted with line items!');
-  }).catch(function(err){T(err.name==='AbortError'?'CO AI timed out — try again':'CO AI error: '+err.message);})
-  .finally(function(){if(btn){btn.disabled=false;btn.textContent='&#10024; AI Draft Change Order';}});
+    T('Change order drafted. Review scope and total before saving.');
+  } finally {clearTimeout(timer);}
+}
+function isCurrentCORequest(state){
+  var project=gpr();
+  return !!(project&&project.id===state.projectId&&window._aiCOQuestionState===state&&
+    document.getElementById('coForm')===state.form&&state.form.style.display!=='none');
 }
 function deriveAuthoritativeLaborFromScope(text, history){
   var combined=(text||'')+' '+(Array.isArray(history)?history.map(function(entry){
@@ -4554,121 +4529,52 @@ function deriveAuthoritativeLaborFromScope(text, history){
   };
 }
 
-function generateCOWithAI(btnEl){
-  var p=gpr();if(!p)return;
-  var title=document.getElementById('coTitle')?document.getElementById('coTitle').value.trim():'';
-  var desc=document.getElementById('coDesc')?document.getElementById('coDesc').value.trim():'';
-  var combined=title+(desc?' - '+desc:'');
-  if(!combined){alert('Enter a title or description first, then tap AI Draft.');return;}
-  var btn=btnEl||document.querySelector('.co-ai-btn');
-  var state=window._aiCOQuestionState||{active:false,originalPrompt:'',questions:[],history:[]};
-  var profile=DD.aiProfile||{};
-
-  if(state.active && state.questions && state.questions.length){
+async function generateCOWithAI(btn, continuing){
+  var p=gpr(),form=document.getElementById('coForm');if(!p||!form)return;
+  var title=document.getElementById('coTitle').value.trim();
+  var desc=document.getElementById('coDesc').value.trim();
+  var combined=[title,desc].filter(Boolean).join(' - ');
+  if(!combined){T('Enter a title or description first, then tap AI Draft.');return;}
+  var previous=window._aiCOQuestionState;
+  if(previous&&previous.busy&&isCurrentCORequest(previous))return;
+  var state={form:form,projectId:p.id,originalPrompt:combined,questions:[],history:[],busy:true};
+  var prompt=combined;
+  if(continuing){
+    if(!previous||!isCurrentCORequest(previous)||previous.originalPrompt!==combined||!previous.questions.length)return;
     var answerEl=document.getElementById('coQuestionAnswer');
-    var answer=(answerEl?answerEl.value:'').trim();
-    if(!answer){T('Please answer the follow-up question to continue.');return;}
-    state.history=state.history||[];
-    state.history.push({questions:state.questions.slice(),answer:answer});
-    state.questions=[];
-    state.active=false;
-    window._aiCOQuestionState=state;
-    var nextPrompt=answer;
-    var questionContext={originalPrompt:state.originalPrompt||combined,history:(state.history||[]).slice()};
-    if(btn){btn.disabled=true;btn.textContent='Checking scope...';}
-    fetch('/api/estimate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      mode:'change-order-intake',
-      max_tokens:1200,
-      prompt:nextPrompt,
-      title:title,
-      description:desc,
-      location:profile.location||'',
-      questionContext:questionContext,
-      messages:[{role:'user',content:nextPrompt}]
-    })}).then(function(r){return r.json();}).then(function(data){
-      console.log('CO_INTAKE_BROWSER_RESPONSE', data);
-      if(data && data.action==='questions' && Array.isArray(data.questions) && data.questions.length){
-        var nextState=window._aiCOQuestionState||{active:false,originalPrompt:combined,questions:[],history:[]};
-        nextState.active=true;
-        nextState.originalPrompt=nextState.originalPrompt||combined;
-        nextState.questions=data.questions.slice();
-        window._aiCOQuestionState=nextState;
-        renderCOQuestionUI(nextState.questions);
-        return;
-      }
-      if(data && data.action==='ready'){
-        var preservedQuestionState={
-          active:false,
-          originalPrompt: state.originalPrompt || combined,
-          questions:[],
-          history:(state.history || []).slice()
-        };
-        var existingCard=document.getElementById('coQuestionCard');
-        if(existingCard)existingCard.parentNode.removeChild(existingCard);
-        window._aiCOQuestionState={
-          active:false,
-          originalPrompt: preservedQuestionState.originalPrompt || combined,
-          questions:[],
-          history:(preservedQuestionState.history || []).slice()
-        };
-        preservedQuestionState.authoritativeLabor=deriveAuthoritativeLaborFromScope(preservedQuestionState.originalPrompt,preservedQuestionState.history);
-      runCOGenerationRequest(title, desc, btn, preservedQuestionState);
-        return;
-      }
-      T('CO intake did not resolve successfully. Please try again.');
-    }).catch(function(err){T(err.name==='AbortError'?'CO AI timed out — try again':'CO AI intake error: '+err.message);}).finally(function(){if(btn){btn.disabled=false;btn.textContent='&#10024; AI Draft Change Order';}});
-    return;
+    prompt=(answerEl?answerEl.value:'').trim();
+    if(!prompt){T('Please answer the follow-up question to continue.');return;}
+    state.history=previous.history.concat([{questions:previous.questions.slice(),answer:prompt}]);
   }
-
-  state={active:false,originalPrompt:state.originalPrompt||combined,questions:[],history:Array.isArray(state.history)?state.history.slice():[]};
   window._aiCOQuestionState=state;
-  if(btn){btn.disabled=true;btn.textContent='Checking scope...';}
-  fetch('/api/estimate',{
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({
-      mode:'change-order-intake',
-      max_tokens:1200,
-      prompt:combined,
-      title:title,
-      description:desc,
-      location:profile.location||'',
-      questionContext:{originalPrompt:state.originalPrompt,history:state.history.slice()},
-      messages:[{role:'user',content:combined}]
-    })
-  }).then(function(r){return r.json();}).then(function(data){
-    console.log('CO_INTAKE_BROWSER_RESPONSE', data);
-    if(data && data.action==='questions' && Array.isArray(data.questions) && data.questions.length){
-      var qstate=window._aiCOQuestionState||{active:false,originalPrompt:combined,questions:[],history:[]};
-      qstate.active=true;
-      qstate.originalPrompt=combined;
-      qstate.questions=data.questions.slice();
-      qstate.history=qstate.history||[];
-      window._aiCOQuestionState=qstate;
-      renderCOQuestionUI(qstate.questions);
-      return;
+  var label=btn&&btn.textContent;
+  if(btn){btn.disabled=true;btn.textContent='Checking scope…';}
+  var ctrl=new AbortController();
+  var timer=setTimeout(function(){ctrl.abort();},60000);
+  try {
+    var response=await fetch('/api/estimate',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode:'change-order-intake',max_tokens:1200,prompt:prompt,title:title,description:desc,
+        location:(DD.aiProfile||{}).location||'',questionContext:{originalPrompt:combined,history:state.history}}),
+      signal:ctrl.signal});
+    var data=await response.json();clearTimeout(timer);
+    if(!isCurrentCORequest(state))return;
+    if(data.action==='questions'&&Array.isArray(data.questions)&&data.questions.length){
+      state.questions=data.questions.slice();renderCOQuestionUI(state.questions);
+    } else if(data.action==='ready'){
+      var card=document.getElementById('coQuestionCard');if(card)card.remove();
+      await runCOGenerationRequest(title,desc,btn,state);
+    } else {
+      throw new Error(data.message||data.error||'The scope check did not complete.');
     }
-    if(data && data.action==='ready'){
-      var preservedQuestionState={
-        active:false,
-        originalPrompt: state.originalPrompt || combined,
-        questions:[],
-        history:(state.history || []).slice()
-      };
-      window._aiCOQuestionState={
-        active:false,
-        originalPrompt: preservedQuestionState.originalPrompt || combined,
-        questions:[],
-        history:(preservedQuestionState.history || []).slice()
-      };
-      preservedQuestionState.authoritativeLabor=deriveAuthoritativeLaborFromScope(preservedQuestionState.originalPrompt,preservedQuestionState.history);
-      runCOGenerationRequest(title, desc, btn, preservedQuestionState);
-      return;
-    }
-    T('CO intake did not resolve successfully. Please try again.');
-  }).catch(function(err){T(err.name==='AbortError'?'CO AI timed out — try again':'CO AI intake error: '+err.message);}).finally(function(){if(btn){btn.disabled=false;btn.textContent='&#10024; AI Draft Change Order';}});
+  } catch(err){
+    if(isCurrentCORequest(state))T(err.name==='AbortError'?'Change order AI timed out. Try again.':err.message);
+    // On a failed follow-up, preserve its prior answered-question history for retry.
+    if(continuing&&isCurrentCORequest(state)&&!state.questions.length)window._aiCOQuestionState=previous;
+  } finally {
+    clearTimeout(timer);state.busy=false;
+    if(btn){btn.disabled=false;btn.textContent=label;}
+  }
 }
-
 function signCOBtn(btn){
   var projectId=btn.getAttribute('data-projid');
   var coIdx=parseInt(btn.getAttribute('data-coidx'));
@@ -4684,7 +4590,7 @@ function signCOBtn(btn){
     var p=rememberProjectSnapshot(doc.data());
     var co=(p.changeOrders||[])[coIdx];if(!co)return;
     if(CD_USE_POSTGRES){
-      return publicPortalAction('projects',projectId,{action:'co-sign',index:coIdx,coId:co.id||'',title:co.title,amount:Number(co.budgetImpact)||0,name:name,signature:canvas.toDataURL('image/png')}).then(function(j){var wrapper=document.getElementById('clientWrapper');if(wrapper)renderProjectPortal(j.document,null,wrapper);}).catch(function(err){T('Error saving approval: '+err.message);});
+      return publicPortalAction('projects',projectId,{action:'co-sign',index:coIdx,coId:co.id||'',title:co.title,amount:CDFinance.approvedAmount(co),name:name,signature:canvas.toDataURL('image/png')}).then(function(j){var wrapper=document.getElementById('clientWrapper');if(wrapper)renderProjectPortal(j.document,null,wrapper);}).catch(function(err){T('Error saving approval: '+err.message);});
     }
     // Mark CO approved
     co.status='Approved';
@@ -4817,7 +4723,7 @@ function renderCOItemPricingBreakdown(li, laborRate){
     var unitCost=Number(m && m.unitCost) || 0;
     var ext=qty*unitCost;
     materialSubtotal+=ext;
-    materialsHtml+='<div style="padding:2px 0;color:#4E5B7A">• '+(m&&m.desc?m.desc:'Material')+' — '+qty+' '+(m&&m.unit?m.unit:'')+' × $'+formatMoney(unitCost)+' = $'+formatMoney(ext)+'</div>';
+    materialsHtml+='<div style="padding:2px 0;color:#4E5B7A">• '+escapeHtmlText(m&&m.desc?m.desc:'Material')+' — '+qty+' '+escapeHtmlText(m&&m.unit?m.unit:'')+' × $'+formatMoney(unitCost)+' = $'+formatMoney(ext)+'</div>';
   });
   var laborHours=Number(li && li.aiBreakdown && li.aiBreakdown.laborHours) || Number(li && li.laborHours) || 0;
   var laborValue=Number(laborRate || (DD && DD.aiProfile && DD.aiProfile.laborRate) || 85) || 0;
@@ -4841,13 +4747,26 @@ function renderCOItemPricingBreakdown(li, laborRate){
   out+='</div>';
   return out;
 }
+function getCOPricing(){
+  var input=document.getElementById('coBudget'),override=document.getElementById('coFinalOverride');
+  var entered=input&&String(input.value).trim()!==''?Number(input.value):null;
+  var markup=coMarkupPercent();
+  if(entered===null||!Number.isFinite(entered))return {base:null,markup:markup,extra:0,total:null};
+  // A negotiated final amount or credit is never marked up again.
+  if(!override||override.checked||entered<0)return {base:null,markup:markup,extra:0,total:CDFinance.round(entered)};
+  var base=CDFinance.round(entered),extra=CDFinance.round(base*markup/100);
+  return {base:base,markup:markup,extra:extra,total:CDFinance.round(base+extra)};
+}
 function updateCOPreview(){
   var card=document.getElementById('coPreviewCard');if(!card)return;
   var title=document.getElementById('coTitle')?document.getElementById('coTitle').value.trim():'';
   var desc=document.getElementById('coDesc')?document.getElementById('coDesc').value.trim():'';
-  var budget=document.getElementById('coBudget')?parseFloat(document.getElementById('coBudget').value)||0:0;
+  var price=getCOPricing();
+  var budget=price.total;
+  var budgetLabel=document.getElementById('coBudgetLabel'),override=document.getElementById('coFinalOverride');
+  if(budgetLabel)budgetLabel.textContent=override&&override.checked?'Final customer price ($)':'Direct cost before markup ($)';
   var status=document.getElementById('coStatus')?document.getElementById('coStatus').value:'';
-  if(!title&&!desc){card.style.display='none';return;}
+  if(!title&&!desc&&budget===null){card.style.display='none';return;}
   // Scope summary: first paragraph before any pricing marker
   var markers=['Line Item Summary','--- SCOPE','SCOPE AND PRICING','Contract Total:'];
   var scopeText=desc;
@@ -4863,7 +4782,7 @@ function updateCOPreview(){
       baseCostFromItems+=total;
       itemsHtml+='<div style="padding:6px 0;border-bottom:1px solid #E8EEFF">'
         +'<div style="display:flex;justify-content:space-between;gap:12px">'
-        +'<span style="color:#333;flex:1">'+(li && li.desc ? li.desc : 'Line item')+'</span>'
+        +'<span style="color:#333;flex:1">'+escapeHtmlText(li && li.desc ? li.desc : 'Line item')+'</span>'
         +'<span style="font-weight:600;color:#1C1C1E">$'+formatMoney(total)+'</span>'
         +'</div>'
         +renderCOItemPricingBreakdown(li, laborRate)
@@ -4874,48 +4793,31 @@ function updateCOPreview(){
     lines.forEach(function(ln){
       var t=ln.trim();
       if(t.startsWith('\u2022')||t.startsWith('-')){
-        itemsHtml+='<div style="padding:2px 0;color:#444">'+t+'</div>';
+        itemsHtml+='<div style="padding:2px 0;color:#444">'+escapeHtmlText(t)+'</div>';
       }
     });
   }
-  var out='<div style="font-weight:700;font-size:14px;color:#1C1C1E;margin-bottom:6px">'+title+'</div>';
-  if(status) out+='<div style="font-size:11px;color:#2858BD;font-weight:600;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">'+status+'</div>';
-  if(scopeText) out+='<div style="color:#555;margin-bottom:8px;line-height:1.5">'+scopeText+'</div>';
+  var out='<div style="font-weight:700;font-size:14px;color:#1C1C1E;margin-bottom:6px">'+escapeHtmlText(title)+'</div>';
+  if(status) out+='<div style="font-size:11px;color:#2858BD;font-weight:600;margin-bottom:8px;text-transform:uppercase;letter-spacing:.5px">'+escapeHtmlText(status)+'</div>';
+  if(scopeText) out+='<div style="color:#555;margin-bottom:8px;line-height:1.5">'+escapeHtmlText(scopeText)+'</div>';
   if(itemsHtml){
     out+='<div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Line Items</div>';
     out+=itemsHtml;
   }
-  var markupPct=0;
-  var markupAmount=0;
-  if(items.length){
-    markupPct = Number((items[0] && items[0].markup) || (DD && DD.aiProfile && DD.aiProfile.markup) || 0) || 0;
-    markupAmount = Math.max((budget || 0) - baseCostFromItems, 0);
-  }
+  var markupPct=price.markup;
+  var markupAmount=price.extra;
+  if(price.base!==null)baseCostFromItems=price.base;
   if(baseCostFromItems>0){
     out+='<div style="margin-top:10px;padding:8px 10px;background:#EEF3FF;border-radius:8px;font-size:12px;color:#1C1C1E;border:1px solid #D9E4FF">'
       +'<div style="display:flex;justify-content:space-between;gap:12px"><span>Base Cost</span><span><strong>$'+formatMoney(baseCostFromItems)+'</strong></span></div>';
     if(markupAmount>0){
-      out+='<div style="display:flex;justify-content:space-between;gap:12px;margin-top:4px"><span>Markup ('+markupPct+'%)</span><span><strong>$'+formatMoney(markupAmount)+'</strong></span></div>';
+      out+='<div style="display:flex;justify-content:space-between;gap:12px;margin-top:4px"><span>Overhead &amp; profit (' + markupPct + '%)</span><span><strong>$'+formatMoney(markupAmount)+'</strong></span></div>';
     }
     out+='</div>';
   }
-  if(budget>0){
+  if(budget!==null){
     out+='<div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;color:#2858BD;border-top:2px solid #C8D4FF;padding-top:8px;margin-top:8px">'
       +'<span>Change Order Total</span><span>$'+budget.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'</span></div>';
-  }
-  // Show the base cost only when it differs from the client total because of markup, without allowing it to replace the final total.
-  var calcTotal=0;
-  var lineRe=/[\u2022\-]\s*.+?\u2014\s*(-?\$[\d,]+)/g;
-  var lineMatch;
-  while((lineMatch=lineRe.exec(desc))!==null){
-    calcTotal+=parseFloat(lineMatch[1].replace(/[\$,]/g,''));
-  }
-  if(baseCostFromItems>0 && budget>0 && Math.abs(budget - baseCostFromItems) > 0.01 && !(Math.round(calcTotal*100)===Math.round(budget*100) || Math.round(calcTotal*100)===Math.round(baseCostFromItems*100))){
-    var warningFmt='$'+Math.abs(baseCostFromItems).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-    out+='<div style="margin-top:10px;padding:10px;background:#FFF3CD;border-radius:8px;font-size:12px;color:#856404;border:1px solid #F4D07B;line-height:1.5">';
-    out+='<div><strong>Base Cost Before Markup:</strong> '+warningFmt+'</div>';
-    out+='<div style="margin-top:3px">Client-facing total remains the marked-up total shown above.</div>';
-    out+='</div>';
   }
   card.innerHTML=out;
   card.style.display='block';
@@ -4926,15 +4828,21 @@ function addCO(){if(typeof window!=='undefined'&&window._projectSaving)return;
   var title=document.getElementById("coTitle").value.trim();
   if(!title){T("Enter a title.");return;}
   var p=gpr();if(!p)return;
+  var state=window._aiCOQuestionState;
+  if(state&&state.busy&&isCurrentCORequest(state)){T('Wait for AI to finish before saving.');return;}
+  var price=getCOPricing();
+  if(price.total===null){T('Enter a cost or final price before saving.');return;}
   p.changeOrders=p.changeOrders||[];
   var coData={id:("co-"+Date.now()+"-"+Math.random().toString(16).slice(2,8)),
     title:title,
     type:document.getElementById("coType").value,
     description:document.getElementById("coDesc").value.trim(),
-    budgetImpact:parseFloat(document.getElementById("coBudget").value)||0,
+    budgetImpact:price.total,
+    clientAmount:price.total,
+    pricing:price.base===null?null:{directCost:price.base,markupPct:price.markup,markupAmount:price.extra},
     date:document.getElementById("coDate").value,
     status:document.getElementById("coStatus").value,
-    lineItems:window._coDraftItems||[]};
+    lineItems:window._coDraftItemsStale?[]:(window._coDraftItems||[])};
   p.changeOrders.push(coData);
   if(coData.status==='Approved'){ensureApprovedCOFinancialAccounting(p,coData,coData.budgetImpact,{includeBudget:true});coData.approvedAt=Date.now();}
   saveP(p,"Change order '"+title+"' added to "+p.client);

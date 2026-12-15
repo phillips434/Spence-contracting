@@ -74,6 +74,41 @@ function normalizeFlatGeneratedItems(parsed, laborRate){
   return parsed;
 }
 
+function buildFlatCOResponse(parsed, body) {
+  if (!parsed || !Array.isArray(parsed.lineItems) || !parsed.lineItems.length) {
+    throw new Error('AI did not return any priced change-order items.');
+  }
+  const allowed = ['Labor', 'Materials', 'Subcontractor', 'Equipment', 'Permits & Fees', 'Allowance', 'Other'];
+  if (parsed.lineItems.some(item => !item || !allowed.includes(item.category) ||
+      typeof item.desc !== 'string' || !item.desc.trim() ||
+      typeof item.unit !== 'string' || !item.unit.trim())) {
+    throw new Error('AI returned an invalid change-order item.');
+  }
+  const markupPct = Number(body.markup ?? 20);
+  if (!Number.isFinite(markupPct) || markupPct < 0) throw new Error('Invalid company overhead and profit percentage.');
+  const { lineItems } = normalizeFlatGeneratedItems(parsed, body.laborRate ?? 85);
+  const priced = lineItems.map(({category, desc, qty, unit, unitCost, total}) =>
+    ({category, desc, qty, unit, unitCost, total, markup: markupPct}));
+  const baseCost = _round2(priced.reduce((sum, item) => sum + item.total, 0));
+  const markupAmount = _round2(baseCost * markupPct / 100);
+  const finalTotal = _round2(baseCost + markupAmount);
+  if (!Number.isFinite(finalTotal)) throw new Error('Invalid calculated change-order total.');
+  return {title: parsed.title || body.title || '', description: parsed.description || body.description || '',
+    lineItems: priced, baseCost, markupPct, markupAmount, budgetImpact: finalTotal, clientTotal: finalTotal, finalTotal};
+}
+
+function buildFlatCOGenerateSchema(){
+  const string = {type:'string'}, number = {type:'number'};
+  return {type:'json_schema',json_schema:{name:'change_order_generate_flat',strict:true,schema:{
+    type:'object',additionalProperties:false,required:['title','description','lineItems'],properties:{
+      title:string, description:string, lineItems:{type:'array',items:{type:'object',additionalProperties:false,
+        required:['category','desc','qty','unit','unitCost'],properties:{category:{type:'string',
+          enum:['Labor','Materials','Subcontractor','Equipment','Permits & Fees','Allowance','Other']},
+          desc:string,qty:number,unit:string,unitCost:number}}}
+    }
+  }}};
+}
+
 function buildFlatEstimateGenerateSchema(){
   return {
     type: 'json_schema',
@@ -1474,6 +1509,13 @@ async function estimateHandler(req, res) {
                 (histCtx ? " HISTORICAL: " + histCtx + "." : "") +
                 " RETURN valid JSON only.";
             }
+          } else if (isChangeOrderGenerateRequest) {
+            systemPrompt =
+              "You are drafting one new construction change order. Price only the CURRENT CHANGE ORDER and its follow-up answers, not the underlying estimate or earlier change orders. " +
+              "Return JSON with title, a plain-language description of the added scope (no prices), and lineItems with category, desc, qty, unit and direct unitCost. " +
+              "Do not return markup or totals. " + buildFlatPricingContractText() +
+              " Company direct labor rate: $" + laborRate + "/hr." +
+              (location ? " Location: " + location + "." : "");
           } else {
             systemPrompt =
               "IMPORTANT: Your entire response must be a single raw JSON object." +
@@ -1523,7 +1565,11 @@ async function estimateHandler(req, res) {
             model: model,
             max_tokens: maxTok,
             system: systemPrompt,
-            messages: [{ role: "user", content: prompt + followUpContext }],
+            messages: [{ role: "user", content: isChangeOrderGenerateRequest
+              ? "CURRENT CHANGE ORDER: " + ([title, description].filter(Boolean).join(" — ") || prompt) +
+                followUpContext + (!AI_BREAKDOWN_EXPERIMENT && originalEstimateContext
+                  ? "\nOriginal estimate pricing reference only (not scope to add): " + originalEstimateContext : "")
+              : prompt + followUpContext }],
           };
         }
         console.log("STEP 4 - AI payload built", { mode, hasSystem: !!providerBody.system });
@@ -1556,6 +1602,10 @@ async function estimateHandler(req, res) {
             temperature: 0
           };
           if(mode==='estimate-exclusions')openaiBody.response_format=buildEstimateExclusionsSchema();
+          if(isChangeOrderGenerateRequest && !AI_BREAKDOWN_EXPERIMENT){
+            openaiBody.max_tokens = 4000;
+            openaiBody.response_format = buildFlatCOGenerateSchema();
+          }
           if (mode === "estimate-generate") {
             openaiBody.max_tokens = 8000;
             openaiBody.response_format = buildFlatEstimateGenerateSchema();
@@ -2010,6 +2060,13 @@ async function estimateHandler(req, res) {
               parseError: err && err.message ? err.message : err
             }, null, 0));
             // Fall back to the standard provider response if the model does not follow the intake format.
+          }
+        }
+        if (isChangeOrderGenerateRequest && !AI_BREAKDOWN_EXPERIMENT) {
+          try {
+            return res.json(buildFlatCOResponse(JSON.parse(data.content[0].text), body));
+          } catch (err) {
+            return res.status(502).json({error:'change_order_generation_failed', message:'Could not price this change order: ' + err.message});
           }
         }
         // If experiment flag is enabled and this is an estimate or CO generation run, normalize the AI breakdown server-side

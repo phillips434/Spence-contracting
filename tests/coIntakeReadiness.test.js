@@ -110,59 +110,23 @@ describe('coIntakeReadiness', () => {
     assert.strictEqual(result.authoritativeLabor.totalHours, 0);
   });
 
-  it('preserves contractor intake history when the initial intake resolves without asking a follow-up question', async () => {
+  it('reads the current fields rather than stale inactive change-order history', async () => {
     const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
-    const start = html.indexOf('function runCOGenerationRequest');
-    const end = html.indexOf('function signCOBtn', start);
-    const snippet = html.slice(start, end);
-    const calls = [];
-    const context = {
-      console,
-      T: () => {},
-      DD: { aiProfile: { markup: 20, laborRate: 85 } },
-      estimates: [],
-      buildHistoricalContext: () => 'history',
-      parseFloat: Number.parseFloat,
-      gpr: () => ({ id: 'proj-1' }),
-      document: {
-        querySelector: () => null,
-        getElementById: (id) => ({ value: id === 'coTitle' ? 'Replace additional knob and tube wiring. 2 additional days of labor.' : '' })
-      },
-      window: {
-        _aiCOQuestionState: {
-          active: false,
-          originalPrompt: 'Replace additional knob and tube wiring throughout the property.',
-          questions: [],
-          history: [{ questions: ['How many workers will be working for those 2 additional days?'], answer: '1' }]
-        }
-      },
-      fetch: function fetchStub(url, options) {
-        const payload = JSON.parse(options.body);
-        calls.push({ kind: 'fetch', url, payload });
-        return Promise.resolve({ json: () => Promise.resolve({ action: 'ready' }) });
-      },
-      AbortController: function AbortControllerStub() {
-        this.abort = () => {};
-      },
-      setTimeout: () => 1,
-      clearTimeout: () => {},
-      updateCOPreview: () => {},
-      runCOGenerationRequest: function runCOGenerationRequestStub(title, desc, btnEl, questionState) {
-        calls.push({ kind: 'runCOGenerationRequest', title, desc, questionState });
-      }
+    const snippet = html.slice(html.indexOf('async function runCOGenerationRequest'), html.indexOf('function signCOBtn'));
+    const calls=[], form={style:{display:'block'}};
+    const fields={coForm:form,coTitle:{value:'Replace casing'},coDesc:{value:'Replace one window trim.'}};
+    const context={
+      window:{_aiCOQuestionState:{originalPrompt:'Prior wiring scope',history:[{answer:'1'}]}},
+      DD:{aiProfile:{}},gpr:()=>({id:'p'}),document:{getElementById:id=>fields[id]},
+      AbortController,setTimeout,clearTimeout,T:()=>{},
+      fetch:async (_,options)=>{calls.push(JSON.parse(options.body));return {json:async()=>({action:'ready'})};}
     };
-    runBrowserSnippet(snippet, context);
-    context.runCOGenerationRequest = function(title, desc, btnEl, questionState) { calls.push({ kind: 'runCOGenerationRequest', title, desc, questionState }); };
-    context.generateCOWithAI({ disabled: false, textContent: 'AI Draft' });
-    await new Promise((resolve) => setImmediate(resolve));
-
-    const runCall = calls.find((call) => call.kind === 'runCOGenerationRequest');
-    assert.ok(runCall, 'expected the initial intake ready path to call runCOGenerationRequest');
-    assert.ok(runCall.questionState, 'expected the preserved historical context to be passed into the final generation request');
-    assert.strictEqual(runCall.questionState.history.length, 1);
-    assert.strictEqual(runCall.questionState.history[0].answer, '1');
-    assert.strictEqual(runCall.questionState.authoritativeLabor.totalHours, 16);
-    assert.strictEqual(context.window._aiCOQuestionState.history.length, 1);
+    runBrowserSnippet(snippet,context);
+    context.runCOGenerationRequest=async (title,desc,button,state)=>calls.push({title,desc,state});
+    await context.generateCOWithAI({disabled:false,textContent:'AI Draft'});
+    assert.strictEqual(calls.length,2);
+    assert.strictEqual(calls[0].questionContext.originalPrompt,'Replace casing - Replace one window trim.');
+    assert.strictEqual(calls[1].state.history.length,0);
   });
 
   it('uses the authoritative server-computed CO total for base, markup, and client-facing amount', () => {
@@ -753,9 +717,12 @@ describe('coIntakeReadiness', () => {
     const card = { style: {}, innerHTML: '' };
     const title = { value: 'Replace knob and tube wiring' };
     const desc = { value: 'Remove and replace additional knob and tube wiring throughout property\n\nLine Item Summary\n• Run cable — 500 LF × $0.62 = $310.00' };
-    const budget = { value: '2287.60' };
+    const budget = { value: '1634.00' };
     const status = { value: 'Draft' };
     const context = {
+      CDFinance: require('../public/financial-rules'),
+      coMarkupPercent: () => 40,
+      escapeHtmlText: String,
       window: {
         _coDraftItems: [{
           desc: 'Run cable',
@@ -793,6 +760,7 @@ describe('coIntakeReadiness', () => {
           if (id === 'coTitle') return title;
           if (id === 'coDesc') return desc;
           if (id === 'coBudget') return budget;
+          if (id === 'coFinalOverride') return {checked:false};
           if (id === 'coStatus') return status;
           return null;
         }
@@ -805,9 +773,8 @@ describe('coIntakeReadiness', () => {
     assert.ok(card.innerHTML.includes('Material Subtotal'));
     assert.ok(card.innerHTML.includes('Labor: 16 hrs'));
     assert.ok(card.innerHTML.includes('Base Cost'));
-    assert.ok(card.innerHTML.includes('Markup (40%)'));
+    assert.ok(card.innerHTML.includes('Overhead &amp; profit (40%)'));
     assert.ok(card.innerHTML.includes('$2,287.60'));
-    assert.ok(card.innerHTML.includes('Base Cost Before Markup'));
     assert.ok(!card.innerHTML.includes('Use This Total'));
   });
 
