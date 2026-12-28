@@ -412,20 +412,13 @@ button.pm-cb{width:44px;height:44px}
 <div id="trialExpiredScreen" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:#F4F5F7;z-index:200;overflow-y:auto">
   <div style="max-width:420px;margin:0 auto;padding:60px 24px;text-align:center">
     <img id="trialLogo" src="" style="max-height:100px;object-fit:contain;margin-bottom:20px;display:block;margin-left:auto;margin-right:auto"/>
-    <div style="font-size:22px;font-weight:800;color:#1C1C1E;margin-bottom:12px">Your Trial Has Ended</div>
-    <div style="font-size:15px;color:#666;margin-bottom:32px;line-height:1.6">Your 14-day free trial is over. Subscribe to keep access to all your projects and data.</div>
-    <div style="background:#fff;border-radius:14px;padding:24px;margin-bottom:24px;border:2px solid #2858BD">
-      <div style="font-size:36px;font-weight:900;color:#2858BD">$79<span style="font-size:16px;font-weight:400;color:#888">/month</span></div>
-      <div style="font-size:13px;color:#888;margin-top:4px;margin-bottom:16px">Unlimited projects &amp; estimates</div>
-      <div style="font-size:13px;color:#555;line-height:2;text-align:left">
-        &#10003; All project management features<br/>
-        &#10003; AI-powered estimating<br/>
-        &#10003; Client portal &amp; e-signatures<br/>
-        &#10003; Daily logs, punch lists, change orders<br/>
-        &#10003; Unlimited storage
-      </div>
+    <h2 id="accessTitle">Account access</h2>
+    <p id="accessMessage" role="status" style="line-height:1.6"></p>
+    <div id="accessContact" hidden>
+      <a href="mailto:phillip@spencecontracting.net?subject=Contractor%20Desk%20account%20options" style="display:block;background:#2858BD;border-radius:12px;color:white;padding:16px;font-weight:700">Email us about access</a>
+      <p style="overflow-wrap:anywhere">You can also write to phillip@spencecontracting.net</p>
     </div>
-    <button onclick="contactForSubscription()" style="width:100%;background:#2858BD;border:none;border-radius:12px;color:#fff;padding:16px;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:12px">Subscribe Now — $79/month</button>
+    <button id="accessRetry" hidden onclick="window.location.reload()" style="padding:14px">Try again</button>
     <button onclick="signOutUser()" title="Sign Out" style="width:100%;background:none;border:none;color:#888;font-size:13px;cursor:pointer;padding:8px">Sign out</button>
   </div>
 </div>
@@ -5533,14 +5526,7 @@ auth.onAuthStateChanged(function(user){
       if(!ok){
         document.getElementById('authScreen').style.display='none';
         document.getElementById('mainView').style.display='none';
-        var screen = document.getElementById('trialExpiredScreen');
-        if(reason==='revoked'){
-          var msg = screen.querySelector('.trial-msg');
-          if(msg){
-            msg.textContent='Your access has been removed by your company admin. Contact your manager for assistance.';
-          }
-        }
-        screen.style.display='block';
+        showAccessNotice(reason);
         return;
       }
       document.getElementById('authScreen').style.display='none';
@@ -5578,14 +5564,7 @@ auth.onAuthStateChanged(function(user){
       if(!ok){
         document.getElementById('authScreen').style.display='none';
         document.getElementById('mainView').style.display='none';
-        var screen = document.getElementById('trialExpiredScreen');
-        if(reason==='revoked'){
-          var msg = screen.querySelector('.trial-msg');
-          if(msg){
-            msg.textContent='Your access has been removed by your company admin. Contact your manager for assistance.';
-          }
-        }
-        screen.style.display='block';
+        showAccessNotice(reason);
         return;
       }
       document.getElementById('authScreen').style.display='none';
@@ -5988,8 +5967,15 @@ function checkTrialStatus(user, cb){
   }).catch(function(){ cb(false,'access-unavailable'); });
 }
 
-function contactForSubscription(){
-  window.location.href='mailto:phillip@spencecontracting.com?subject=Subscription - Contractor Desk&body=Hi, I would like to subscribe to Contractor Desk at $79/month. My account email is: ';
+function showAccessNotice(reason){
+  var expired=reason==='expired', removed=reason==='revoked';
+  document.getElementById('accessTitle').textContent=expired?'Your trial has ended':removed?'Company access is inactive':'We couldn’t check your access';
+  document.getElementById('accessMessage').textContent=expired?
+    'Your trial ended without an automatic charge. Email us for pricing, continued access or help getting a copy of your data. Sending an email does not start a subscription.':
+    removed?'Contact your company administrator to restore access.':'Check your connection and try again. If the problem continues, email us for help.';
+  document.getElementById('accessContact').hidden=removed;
+  document.getElementById('accessRetry').hidden=expired||removed;
+  document.getElementById('trialExpiredScreen').style.display='block';
 }
 
 function getUserMeta(uid){
