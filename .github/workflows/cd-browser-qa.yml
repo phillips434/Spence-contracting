@@ -17,4 +17,4 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx --no-install playwright install --with-deps chromium webkit
-      - run: npx --no-install playwright test --browser=chromium --browser=webkit --reporter=list --workers=2 --timeout=15000
+      - run: npx --no-install playwright test --reporter=list --workers=3 --timeout=15000

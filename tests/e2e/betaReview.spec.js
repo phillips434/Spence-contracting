@@ -64,7 +64,7 @@ test('main navigation resets scrolling and missing deadlines are not overdue',as
  await page.evaluate(code=>{
   window.projects=[{id:'qa',status:'Planning',client:'QA',type:'Test',endDate:''}];window.activeFilter='All';window.projectWorkView='work';window.CD_USE_POSTGRES=true;window.estimatesSyncReady=true;window.closePage=()=>{};window.openAdd=()=>{};window.sc=()=>null;window.gp=()=>0;window.daysLeft=()=>NaN;window.fmt=()=>'';window.inWorkView=()=>true;document.getElementById('searchInput').value='';
   (0,eval)(code);window.scrollTo(0,1000);switchMainTab('projects');
- },['escapeHtmlText','renderCards','switchMainTab'].map(source).join('\n'));
+ },['escapeHtmlText','keyboardCard','daysLeft','localDay','renderCards','switchMainTab'].map(source).join('\n'));
  expect(await page.evaluate(()=>scrollY)).toBe(0);await expect(page.locator('#cards')).toContainText('No end date');await expect(page.locator('#cards')).not.toContainText('Overdue');
 });
 test('phone project section picker exposes every section without a crowded tab row',async({page})=>{
