@@ -756,7 +756,7 @@ button.pm-cb{width:44px;height:44px}
       <div style="font-size:14px;font-weight:700;color:#6A3DB8;margin-bottom:6px">&#128101; Account Access</div>
       <div style="font-size:12px;color:#6A3DB8;margin-bottom:12px;line-height:1.5">Give teammates their own sign-in to your company workspace. This is separate from the crew contact directory below.</div>
       <div id="teamAccessList" style="margin-bottom:12px"></div>
-      <label class="fl" style="margin-bottom:6px">Teammate email</label>
+      <label for="inviteEmail" class="fl" style="margin-bottom:6px">Invite by Email</label>
       <div style="display:flex;gap:8px">
         <input class="fi" id="inviteEmail" type="email" placeholder="super@email.com" style="flex:1"/>
         <button class="btn-orange" style="flex-shrink:0;padding:10px 16px" onclick="inviteTeammate()">Save invite</button>
@@ -3196,7 +3196,7 @@ function convertToProject(){
     T("Project "+jobNum+" created!");
     document.getElementById("estDetailPage").classList.remove("show");
     switchMainTab("projects");
-    setTimeout(function(){openDetail(np.id);},300);
+    openDetail(np.id);
   }).catch(function(err){
     T("Error creating project: "+err.message);
     console.error('[Convert] Failed:',err.message);
