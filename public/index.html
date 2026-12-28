@@ -2038,7 +2038,7 @@ function renderDashboard(){
   var overdueProjects=active.filter(function(p){return p.endDate&&p.endDate<today;});
   var unpaidMilestones=0;
   dailyProjects.forEach(function(p){
-    (p.paymentMilestones||[]).forEach(function(m){if(overduePayment(m))unpaidMilestones++;});
+    CDFinance.paymentView(p.paymentMilestones||[]).forEach(function(m){if(overduePayment(m))unpaidMilestones++;});
   });
 
   var html='';
@@ -2057,7 +2057,7 @@ function renderDashboard(){
         rows.push('<button type="button" class="btn-ghost" style="text-align:left;white-space:normal;width:100%;min-height:44px" data-alert-job="'+escapeHtmlText(p.id)+'" data-section="'+section+'">'+escapeHtmlText([p.jobNum,p.client,label].filter(Boolean).join(' · '))+' →</button>');
       }
       if(section==='timeline'&&overdueProjects.includes(p))add('Due '+fmtFull(p.endDate));
-      if(section==='payments')(p.paymentMilestones||[]).forEach(function(m){
+      if(section==='payments')CDFinance.paymentView(p.paymentMilestones||[]).forEach(function(m){
         if(overduePayment(m))add((m.name||'Payment')+' · $'+moneyAmount(m.amount)+' · due '+fmtFull(m.dueDate));
       });
       if(section==='punch-list')(p.punchList||[]).forEach(function(i){if(!i.done)add(i.text||'Punch item');});
@@ -2303,7 +2303,7 @@ function renderEstDetailBody(e){
   html+=scheduleWarning(e,false);
   html+='<div class="wcard">';
   var milestones=e.paymentMilestones||[];
-  var totalPaid=milestones.filter(function(m){return m.paid===true||m.isPaid===true||m.status==='paid'||m.status==='complete'||m.status==='completed';}).reduce(function(a,m){return a+(parseFloat(m.amount)||0);},0);
+  var totalPaid=milestones.filter(function(m){return milestonePaid(m);}).reduce(function(a,m){return a+(parseFloat(m.amount)||0);},0);
   if(milestones.length){
     var paidPct=calc.grandTotal>0?Math.round(totalPaid/calc.grandTotal*100):0;
     html+='<div style="margin-bottom:14px">';
@@ -3290,7 +3290,10 @@ function renderProjectPortal(p, est, wrapper){
     (typeof CDFinance==='undefined'?milestones:CDFinance.paymentView(milestones)).forEach(function(m){
       m=Object.assign({},m,{paid:milestonePaid(m)});
       if(m.isCO&&m.amount<0){html+='<div class="item-card">'+escapeHtmlText(m.name)+' · Credit applied −$'+moneyAmount(-m.amount)+'</div>';return;}
-      if(m.creditUsed)html+='<div>Credit toward '+escapeHtmlText(m.name)+' −$'+moneyAmount(m.creditUsed)+'</div>';
+      if(m.creditUsed){
+        html+='<div>Credit toward '+escapeHtmlText(m.name)+' −$'+moneyAmount(m.creditUsed)+'</div>';
+        if(m.amount===0){html+='<div>Covered by credit · No payment due</div>';return;}
+      }
       m._pd=m.paidAt?(' &middot; '+new Date(m.paidAt).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})):'';
       html+='<div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #F5F5F5">';
       html+='<div style="display:flex;align-items:center;gap:10px">';
@@ -4142,13 +4145,16 @@ function renderTabBody(p){
     }
     CDFinance.paymentView(milestones).forEach(function(m,i){
       if(m.isCO&&m.amount<0){html+='<div class="item-card">'+escapeHtmlText(m.name)+' · Credit applied −$'+moneyAmount(-m.amount)+'</div>';return;}
-      if(m.creditUsed)html+='<div>Credit toward '+escapeHtmlText(m.name)+' −$'+moneyAmount(m.creditUsed)+'</div>';
+      if(m.creditUsed){
+        html+='<div>Credit toward '+escapeHtmlText(m.name)+' −$'+moneyAmount(m.creditUsed)+'</div>';
+        if(m.amount===0){html+='<div>Covered by credit · No payment due</div>';return;}
+      }
       var paid=milestonePaid(m);
       html+='<div class="item-card" style="border-left:4px solid '+(paid?'#2EAA72':'#2858BD')+'">';
       html+='<div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px">';
       html+='<div style="flex:1"><div style="font-size:15px;font-weight:700;color:#1C1C1E">'+escapeHtmlText(m.name)+'</div>';
       if(m.pct) html+='<div style="font-size:11px;color:#aaa;margin-top:2px">'+m.pct+'% of contract</div>';
-      if(m.dueDate) html+='<div style="font-size:11px;color:'+(m.dueImmediately&&!m.paid?'#E83A6C;font-weight:700':'#888')+';margin-top:2px">'+(m.dueImmediately&&!m.paid?'⚡ Due Immediately':'Due: '+fmt(m.dueDate))+'</div>';
+      if(m.dueDate) html+='<div style="font-size:11px;color:'+(m.dueImmediately&&!paid?'#E83A6C;font-weight:700':'#888')+';margin-top:2px">'+(m.dueImmediately&&!paid?'⚡ Due Immediately':'Due: '+fmt(m.dueDate))+'</div>';
       html+='</div>';
       html+='<div style="text-align:right"><div style="font-size:18px;font-weight:800;color:'+(paid?'#2EAA72':'#2858BD')+'">$'+parseFloat(m.amount).toLocaleString()+'</div>';
       html+='<div style="font-size:11px;font-weight:700;color:'+(paid?'#2EAA72':'#E8B43A')+'">'+(paid?'&#10003; PAID':'OUTSTANDING')+'</div></div>';
@@ -4506,7 +4512,7 @@ function ensureApprovedCOFinancialAccounting(project, co, clientAmt, options){
     var existingMilestone=p.paymentMilestones.find(function(m){ return m && String(m.coId||'')===coId; });
     if(existingMilestone){ return false; }
   }
-  var today=localDay();
+  var today=typeof CDFinance!=='undefined'&&CDFinance.businessDay?CDFinance.businessDay(Date.now(),p.timeZone):localDay();
   var milestone={
     name:'Change Order: '+(co&&co.title?co.title:'Change Order'),
     amount:amount,
@@ -4898,7 +4904,7 @@ function approveCOContractor(i){
   co.approvedBy='Contractor';
 
   // budgetImpact IS the client amount — markup already baked in by AI estimator
-  var clientAmt=parseFloat(co.budgetImpact)||0;
+  var clientAmt=parseFloat(co.clientAmount!=null?co.clientAmount:co.budgetImpact)||0;
   co.clientAmount=clientAmt;
 
   // Add scope item using client amount (what client pays)
@@ -6690,6 +6696,7 @@ function checkInvoiceView(){
     var m=(p.paymentMilestones||[])[msIdx];
     if(!m){wrap.innerHTML='<div style="text-align:center;padding:40px;color:#E83A6C">Milestone not found.</div>';return;}
 
+    if(m.creditUsed&&m.amount===0){wrap.textContent=m.name+' covered by approved credit of $'+moneyAmount(m.creditUsed)+'. No payment due.';return;}
     if(m.isCO&&m.amount<0){wrap.textContent='Credit applied −$'+moneyAmount(-m.amount)+'. No payment due.';return;}
     // Use company info stored on project (works for unauthenticated invoice views)
     var co=p.companyName||DD.companyName||'Contractor';

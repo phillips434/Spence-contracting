@@ -60,3 +60,44 @@ describe('Payment continuity',()=>{
     }
   });
 });
+
+describe('Payment screen regressions',()=>{
+  const vm=require('node:vm');
+  const html=require('node:fs').readFileSync(require.resolve('../public/index.html'),'utf8');
+  function ui(names,extras={}){
+    const ctx={CDFinance:F,CD_LOGO:'',fmt:()=>'',setTimeout(){},document:{getElementById:()=>null},...extras};
+    for(const name of ['milestonePaid','moneyAmount','escapeHtmlText',...names]){
+      const start=html.indexOf('function '+name+'(');
+      vm.runInNewContext(html.slice(start,html.indexOf('\nfunction ',start+1)),ctx);
+    }
+    return ctx;
+  }
+  it('shows the same deposit and net balance on the customer screen and in the office',()=>{
+    const p=job(),wrapper={};
+    applyPortalAction(p,{mode:'portal'},sign);
+    const ctx=ui(['formatMoney','formatCOClientAmount','renderProjectPortal','markMilestonePaid','unmarkMilestonePaid'],{gpr:()=>p,confirm:()=>true,saveP(){}});
+    ctx.renderProjectPortal(projection(p,'projects','portal',{}),null,wrapper);
+    assert(wrapper.innerHTML.includes('$600.00 of $1,875'));
+    assert(wrapper.innerHTML.includes('$1,275.00'));
+    ctx.markMilestonePaid(1);
+    assert.equal(F.project(p).balance,0);
+    ctx.unmarkMilestonePaid(1);
+    assert.equal(F.project(p).balance,1275);
+  });
+  it('keeps the same log ID after a lost response and ignores a double tap',async()=>{
+    const fields=Object.fromEntries(['sWork','sWeather','sDate','sIssues','sStatus','sPhoto'].map(k=>[k,{value:'',style:{}}]));
+    fields.sWork.value='Roof';
+    const ids=[];
+    const ctx=ui(['submitSubLog'],{document:{getElementById:k=>fields[k]},CD_USE_POSTGRES:true,publicPortalAction:async(kind,id,b)=>{
+      ids.push(b.entry.entryId);
+      if(ids.length===1)throw Error('offline');
+    }});
+    const pending=ctx.submitSubLog('p',0);
+    ctx.submitSubLog('p',0);
+    await pending;
+    await ctx.submitSubLog('p',0);
+    assert.equal(ids.length,2);
+    assert(ids[0]&&ids[0]===ids[1]);
+    assert.equal(fields.sWork.value,'');
+  });
+});
