@@ -86,6 +86,8 @@ const { PGlite } = require("@electric-sql/pglite");
       0,
       "unverified signup has no company access",
     );
+    assert(emails.at(-1).text.includes('Welcome to Contractor Desk'));
+    assert(emails.at(-1).html.includes('Getting started'));
     const signupToken = token();
     assert.equal((await db.query('select * from signup_alerts')).rows.length,0,'unverified signup must not notify');
     r = await request("/api/auth/complete", { token: signupToken });
@@ -183,6 +185,8 @@ const { PGlite } = require("@electric-sql/pglite");
       [company, u],
     );
     await request("/api/auth/reset", { email: "legacy@example.invalid" });
+    assert(!emails.at(-1).text.includes('Welcome to Contractor Desk'));
+    assert(!emails.at(-1).html.includes('Getting started'));
     const resetToken = token();
     r = await request("/api/auth/complete", {
       token: resetToken,

@@ -667,9 +667,22 @@ button.pm-cb{width:44px;height:44px}
   </div>
   <div style="padding:14px">
     <div class="wcard"><strong>Getting started</strong><p style="font-size:14px;line-height:1.5">Walk through company setup, your first project, estimates, and daily work.</p><button class="btn-dark" onclick="openGettingStarted(0)">Start walkthrough</button></div>
-          <div class="wcard" id="adminCardBackup" style="display:none;border:2px solid #2EAA72;background:#EDFAF4">
-        <div style="font-size:14px;font-weight:700;color:#1A7A4E;margin-bottom:6px">&#128190; Backup All Data</div>
-        <div style="font-size:12px;color:#1A7A4E;margin-bottom:12px;line-height:1.5">Download a full backup of all your projects, estimates, and settings. Do this before any major update.</div>
+    <section class="wcard" aria-label="Help and common questions" style="line-height:1.5">
+      <strong>Help and common questions</strong>
+      <p id="trialNotice" hidden style="color:#1d537e"></p>
+      <p><a href="/Contractor_Desk_Quick_Start.pdf" target="_blank" rel="noopener">Open the one-page estimate guide (PDF)</a></p>
+      <details class="more-actions"><summary>How can I practice without emailing a customer?</summary><p>Under Estimates, choose + New estimate. Use TEST Deck as the client, choose Residential and enter a project type. Leave contact details blank. Save as Draft and find it under Tests. Use More estimate options → Client preview to see the customer view.</p></details>
+      <details class="more-actions"><summary>Do I need a project before I quote?</summary><p>No. Start with an estimate. After approval, use More estimate options → Create project. Create a standalone project only for jobs you already have.</p></details>
+      <details class="more-actions"><summary>How does a teammate get access?</summary><p>The owner saves an invitation under Account access and crew contacts, then sends the email draft. Teammates must use the invited address. Adding a crew contact alone does not give them a login.</p></details>
+      <details class="more-actions"><summary>Did my customer get the estimate?</summary><p>Opening an email or text draft does not send it. Check the recipient, press Send in the messaging app and check your sent messages before trying again.</p></details>
+      <details class="more-actions"><summary>Report a problem</summary><p>Describe the screen, what you tried, what happened and which device you used. Leave out passwords, verification codes and client details.</p>
+        <a href="mailto:info@getcontractordesk.com?subject=Contractor%20Desk%20support&amp;body=Screen%3A%20%0AWhat%20I%20tried%3A%20%0AWhat%20happened%3A%20%0ADevice%3A%20">Open a support email draft</a>
+        <p style="overflow-wrap:anywhere">Or email info@getcontractordesk.com</p>
+      </details>
+    </section>
+    <div class="wcard" id="adminCardBackup" style="display:none;border:2px solid #2EAA72;background:#EDFAF4">
+        <div style="font-size:14px;font-weight:700;color:#1A7A4E;margin-bottom:6px">&#128190; Export company data</div>
+        <div style="font-size:12px;color:#1A7A4E;margin-bottom:12px;line-height:1.5">Save projects, estimates and settings as a private JSON file. This includes customer information. Store it securely. Logins and invitations are separate.</div>
         <button class="btn-green" onclick="backupAllData()">&#8659; Download Backup</button>
         <div id="backupStatus" style="font-size:12px;margin-top:8px;display:none"></div>
       </div>
@@ -743,10 +756,10 @@ button.pm-cb{width:44px;height:44px}
       <div style="font-size:14px;font-weight:700;color:#6A3DB8;margin-bottom:6px">&#128101; Account Access</div>
       <div style="font-size:12px;color:#6A3DB8;margin-bottom:12px;line-height:1.5">Give teammates their own sign-in to your company workspace. This is separate from the crew contact directory below.</div>
       <div id="teamAccessList" style="margin-bottom:12px"></div>
-      <label class="fl" style="margin-bottom:6px">Invite by Email</label>
+      <label class="fl" style="margin-bottom:6px">Teammate email</label>
       <div style="display:flex;gap:8px">
         <input class="fi" id="inviteEmail" type="email" placeholder="super@email.com" style="flex:1"/>
-        <button class="btn-orange" style="flex-shrink:0;padding:10px 16px" onclick="inviteTeammate()">Invite</button>
+        <button class="btn-orange" style="flex-shrink:0;padding:10px 16px" onclick="inviteTeammate()">Save invite</button>
       </div>
       <div id="inviteStatus" style="font-size:12px;margin-top:8px;display:none"></div>
     </div>
@@ -4344,7 +4357,7 @@ function renderTabBody(p){
   if(currentTab==="daily-log")mountLogDraft(p);
   // Show admin utilities for owner only
   var _isOw=currentUser&&currentUser.uid==="L5XUqfnWrrgbAk18X36XcHDJxnz1";
-  ['adminCardBackup','adminCardTag','adminCardRestore','adminCardPhase'].forEach(function(id){
+  ['adminCardTag','adminCardRestore','adminCardPhase'].forEach(function(id){
     var el=document.getElementById(id);
     if(el)el.style.display=_isOw?'block':'none';
   });
@@ -5311,7 +5324,17 @@ function openSettings(){
   organizeSettings();
   document.getElementById("teamList").innerHTML='<div style="color:#aaa;font-size:13px">Loading...</div>';
   var _uid=currentUser?currentUser.uid:null;
+  var trial=document.getElementById('trialNotice');
+  if(trial){
+    trial.hidden=!(window._sessionPlan==='trial'&&window._trialEnd>Date.now());
+    trial.textContent=trial.hidden?'':'Your free trial ends '+new Date(window._trialEnd).toLocaleString()+'. No automatic charge.';
+  }
+  var card=document.getElementById('adminCardBackup');
+  if(card)card.style.display='none';
   if(!_uid){renderSettingsForm();return;}
+  if(card)canExportCompany(_uid).then(function(ok){
+    if(currentUser&&currentUser.uid===_uid)card.style.display=ok?'block':'none';
+  }).catch(function(){if(currentUser&&currentUser.uid===_uid)card.style.display='none';});
   resolveWorkspaceUidForSession(_uid).then(function(workspaceUid){
     var _isOwner=_uid==='L5XUqfnWrrgbAk18X36XcHDJxnz1';
     var _settingsDoc=workspaceSettingsDoc(workspaceUid || _uid);
@@ -5344,7 +5367,7 @@ function organizeSettings(){
   ['teamAccessList','teamList'].forEach(function(id){moveField(id,access);});
   ['aiLocation','tradePicker'].forEach(function(id){moveField(id,estimating);});
   ['psTagsEl','ptTagsEl','csTagsEl','ccTagsEl','coTagsEl','plTagsEl','elTagsEl'].forEach(function(id){moveField(id,categories);});
-  ['adminCardBackup','adminCardRestore','adminCardPhase','adminCardTag','settingsDiagnostics'].forEach(function(id){var node=document.getElementById(id);if(node)support.appendChild(node);});
+  ['adminCardRestore','adminCardPhase','adminCardTag','settingsDiagnostics'].forEach(function(id){var node=document.getElementById(id);if(node)support.appendChild(node);});
   moveField('aiTestResult',support);
 }
 var accessibleFieldCounter=0;
@@ -5447,6 +5470,14 @@ auth.onAuthStateChanged(function(user){
   var isClientView = params.get('est') || params.get('portal');
   if(isClientView||params.get('sub')||params.get('invoice')){ return; } // Already handled above
 
+  if(!user||_activeUid!==user.uid){
+    window._trialEnd=null;
+    if(backupDownloadUrl){URL.revokeObjectURL(backupDownloadUrl);backupDownloadUrl=null;}
+    var backupBox=document.getElementById('adminCardBackup');
+    if(backupBox)backupBox.style.display='none';
+    ['backupStatus','inviteStatus','trialNotice'].forEach(function(id){var box=document.getElementById(id);if(box)box.replaceChildren();});
+    var inviteInput=document.getElementById('inviteEmail');if(inviteInput)inviteInput.value='';
+  }
   if(!user){
     if(unsubProjects){unsubProjects();unsubProjects=null;}
     if(unsubEstimates){unsubEstimates();unsubEstimates=null;}
@@ -5761,11 +5792,20 @@ var backupDownloadUrl=null;
 function companyBackupRecords(snap,uid,workspaceUid,memberUids){
   var records=[];snap.forEach(function(doc){var record=doc.data();if(recordBelongsToWorkspace(record,uid,workspaceUid,memberUids))records.push(Object.assign({},record,{id:doc.id}));});return records;
 }
+function canExportCompany(uid){
+  return pgFetchJson('/api/data/session').then(function(result){
+    var s=result.session;
+    return !!(uid&&currentUser&&currentUser.uid===uid&&s&&s.role==='owner'&&s.status==='active'&&s.workspaceOwnerUid===uid);
+  });
+}
 function backupAllData(){
   var statusEl=document.getElementById('backupStatus'),uid=currentUser&&currentUser.uid;
   statusEl.style.display='block';statusEl.style.color='#2858BD';statusEl.textContent='Preparing your company backup...';
   if(!uid){statusEl.textContent='Sign in before making a backup.';return Promise.resolve();}
-  return resolveWorkspaceUidForSession(uid,true).then(function(workspaceUid){
+  return canExportCompany(uid).then(function(ok){
+    if(!ok)throw Error('Only the company owner can export company data.');
+    return resolveWorkspaceUidForSession(uid,true);
+  }).then(function(workspaceUid){
     if(!workspaceUid||workspaceUid!==uid)throw new Error('Only the company owner can export a full backup.');
     return db.collection('userProfiles').where('ownerUid','==',workspaceUid).get().then(function(membersSnap){
       var memberUids=[];membersSnap.forEach(function(doc){memberUids.push(doc.id);});
@@ -5931,7 +5971,7 @@ function checkTrialStatus(user, cb){
       return;
     }
     var data = doc.data();
-    window._sessionPlan=data.plan;
+    window._sessionPlan=data.plan;window._trialEnd=Number(data.trialEnd)||null;
     // Check revoked/inactive status first — blocks even saved sessions
     if(data.status==='revoked'||data.status==='inactive'){
       cb(false, 'revoked');
@@ -6047,31 +6087,35 @@ function loadTeamAccess(){
 }
 
 function inviteTeammate(){
-  var email = normalizeInviteEmail(document.getElementById('inviteEmail').value);
-  var statusEl = document.getElementById('inviteStatus');
-  if(!email){ alert('Enter an email address.'); return; }
-  if(!currentUser){ alert('Not logged in.'); return; }
+  var input=document.getElementById('inviteEmail'),email=normalizeInviteEmail(input.value);
+  var statusEl=document.getElementById('inviteStatus');
+  if(!currentUser||input.disabled)return;
+  var uid=currentUser.uid;
   statusEl.style.display='block';
-  statusEl.style.color='#2858BD';
-  statusEl.textContent='Sending invite...';
-
-  // Email-only Team Access invite: same normalized email updates/reactivates the existing record.
-  db.collection('teamInvites').doc(email).set({
-    ownerUid: currentUser.uid,
-    ownerEmail: currentUser.email,
-    invitedAt: Date.now(),
-    email: email,
-    status: 'pending',
-    memberStatus: 'active'
-  }, {merge: true}).then(function(){
-    statusEl.style.color='#2EAA72';
-    statusEl.textContent='Invite saved. They can now sign up or sign in to Contractor Desk using this email address.';
-    document.getElementById('inviteEmail').value='';
-    T('Invite saved!');
+  statusEl.style.color='#B12A3B';
+  if(!input.checkValidity()||!/^[^@,;\s]+@[^@,;\s]+\.[^@,;\s]+$/.test(email)){
+    statusEl.textContent='Enter one valid email address.';input.focus();return;
+  }
+  if(email===normalizeInviteEmail(currentUser.email)){statusEl.textContent='You already have access. Enter your teammate’s email.';return;}
+  input.disabled=true;
+  statusEl.style.color='#2858BD';statusEl.textContent='Saving invitation…';
+  return db.collection('teamInvites').doc(email).set({
+    ownerUid:uid,ownerEmail:currentUser.email,invitedAt:Date.now(),email:email,status:'pending',memberStatus:'active'
+  },{merge:true}).then(function(){
+    if(!currentUser||currentUser.uid!==uid)return;
+    input.value='';
+    statusEl.style.color='#18704F';
+    statusEl.textContent='Invite saved for '+email+'. No email has been sent. Review the draft and press Send in your email app, or share the instructions below.';
+    var note='You’re invited to join our company in Contractor Desk. Open '+window.location.origin+'/ and use '+email+' to create your account or sign in. If you are creating an account, verify your email to finish joining.';
+    var link=document.createElement('a');
+    link.href='mailto:'+encodeURIComponent(email).replace('%40','@')+'?subject=Join%20our%20team%20in%20Contractor%20Desk&body='+encodeURIComponent(note);
+    link.textContent='Open invitation email draft';link.style.display='block';
+    var directions=document.createElement('p');directions.textContent=note;
+    statusEl.appendChild(link);statusEl.appendChild(directions);
   }).catch(function(err){
-    statusEl.style.color='#E83A6C';
-    statusEl.textContent='Error: '+err.message;
-  });
+    if(!currentUser||currentUser.uid!==uid)return;
+    statusEl.style.color='#B12A3B';statusEl.textContent='Invitation could not be confirmed. '+err.message;
+  }).finally(function(){input.disabled=false;});
 }
 
 function removeTeammate(uid){
@@ -6185,15 +6229,15 @@ function renderOnboarding(){
   }
   var hasLogo = DD.logoData && DD.logoData.length > 10;
   var hasCompany = DD.companyName && DD.companyName !== 'Contractor Desk' && DD.companyName.trim() !== '';
-  var hasTeam = DD.team && DD.team.length > 0;
-  var dismissed = localStorage.getItem('onboardingDismissed');
+  var hasCrewContact = DD.team && DD.team.length > 0;
+  var dismissed = localStorage.getItem('onboardingDismissed:'+(window._activeUid||''));
 
   var steps = [
     {done:true,  label:'Create your account',       action:null},
     {done:hasCompany, label:'Add your company name', action:'openSettings()', tip:'Settings → Company Name'},
-    {done:hasLogo,    label:'Upload your logo',      action:'openSettings()', tip:'Settings → Logo Upload'},
-    {done:hasTeam,    label:'Add a team member',     action:'openSettings()', tip:'Settings → Team Access'},
-    {done:false,      label:'Create your first project', action:'openAdd()', tip:'Tap + New above'}
+    {done:hasLogo,    label:'Upload your logo',      action:'openSettings()', tip:'Optional · Settings → Company logo'},
+    {done:hasCrewContact,label:'Add a crew contact',action:'openSettings()',tip:'Optional · Saves contact details only'},
+    {done:false,      label:'Create your first project', action:'openAdd()', tip:'For work you already won. Still quoting? Start with Estimates.'}
   ];
 
   var allDone = steps.every(function(s){ return s.done; });
@@ -6221,10 +6265,10 @@ function renderOnboarding(){
     +'<div style="text-align:center;margin-bottom:20px">'
     +'<img src="'+CD_LOGO_FULL+'" style="height:100px;object-fit:contain;margin-bottom:10px;display:block;margin-left:auto;margin-right:auto"/>'
     +'<div style="font-size:20px;font-weight:800;color:#1C1C1E;margin-bottom:6px">Welcome to Contractor Desk</div>'
-    +'<div style="font-size:13px;color:#888;line-height:1.5">Complete these steps to get set up</div>'
+    +'<div style="font-size:13px;color:#888;line-height:1.5">Start with your company name. You can add a logo and crew contacts later.</div>'
     +'</div>'
     +stepsHtml
-    +'<button onclick="localStorage.setItem(\'onboardingDismissed\',\'1\');renderAll();" style="width:100%;margin-top:12px;padding:10px;background:none;border:1.5px solid #DDD;border-radius:10px;font-size:13px;color:#aaa;cursor:pointer">Skip setup — I\'ll figure it out</button>'
+    +'<button onclick="localStorage.setItem(\'onboardingDismissed:\'+(window._activeUid||\'\'),\'1\');renderAll();" style="width:100%;margin-top:12px;padding:10px;background:none;border:1.5px solid #DDD;border-radius:10px;font-size:13px;color:#aaa;cursor:pointer">Skip setup — I\'ll figure it out</button>'
     +'</div>';
 }
 
