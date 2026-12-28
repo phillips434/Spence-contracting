@@ -676,8 +676,8 @@ button.pm-cb{width:44px;height:44px}
       <details class="more-actions"><summary>How does a teammate get access?</summary><p>The owner saves an invitation under Account access and crew contacts, then sends the email draft. Teammates must use the invited address. Adding a crew contact alone does not give them a login.</p></details>
       <details class="more-actions"><summary>Did my customer get the estimate?</summary><p>Opening an email or text draft does not send it. Check the recipient, press Send in the messaging app and check your sent messages before trying again.</p></details>
       <details class="more-actions"><summary>Report a problem</summary><p>Describe the screen, what you tried, what happened and which device you used. Leave out passwords, verification codes and client details.</p>
-        <a href="mailto:info@getcontractordesk.com?subject=Contractor%20Desk%20support&amp;body=Screen%3A%20%0AWhat%20I%20tried%3A%20%0AWhat%20happened%3A%20%0ADevice%3A%20">Open a support email draft</a>
-        <p style="overflow-wrap:anywhere">Or email info@getcontractordesk.com</p>
+        <a href="mailto:phillip@spencecontracting.net?subject=Contractor%20Desk%20support&amp;body=Screen%3A%20%0AWhat%20I%20tried%3A%20%0AWhat%20happened%3A%20%0ADevice%3A%20">Open a support email draft</a>
+        <p style="overflow-wrap:anywhere">Or email phillip@spencecontracting.net</p>
       </details>
     </section>
     <div class="wcard" id="adminCardBackup" style="display:none;border:2px solid #2EAA72;background:#EDFAF4">
@@ -1003,7 +1003,7 @@ function toggleTermsAgree(){
 function showLegalPage(type){if(type==='terms'||type==='privacy'){document.getElementById('legalPageTitle').textContent=type==='terms'?'Terms of Service':'Privacy Policy';document.getElementById('legalPageContent').innerHTML='<iframe title="'+(type==='terms'?'Terms':'Privacy')+'" src="/'+type+'.html" style="width:100%;height:75vh;border:0"></iframe>';document.getElementById('legalPage').style.display='block';return;}
   var titles={terms:'Terms of Service',privacy:'Privacy Policy',beta:'Beta Agreement'};
   var contents={
-    terms:'<h2>Terms of Service</h2><p>Contractor Desk is provided as a beta software product. By using this application you agree to use it at your own risk. Contractor Desk is not liable for any data loss, business disruption, or damages arising from use of this beta software.</p><p>Unauthorized access, reverse engineering, or redistribution of this software is prohibited. All project data you enter remains your property. Contractor Desk does not sell your data. Service providers process information needed to host the application, deliver account emails, and provide AI features.</p><p>Read the current Terms of Service at /terms.html. Contact info@getcontractordesk.com with questions.</p>',
+    terms:'<h2>Terms of Service</h2><p>Contractor Desk is provided as a beta software product. By using this application you agree to use it at your own risk. Contractor Desk is not liable for any data loss, business disruption, or damages arising from use of this beta software.</p><p>Unauthorized access, reverse engineering, or redistribution of this software is prohibited. All project data you enter remains your property. Contractor Desk does not sell your data. Service providers process information needed to host the application, deliver account emails, and provide AI features.</p><p>Read the current Terms of Service at /terms.html. Contact phillip@spencecontracting.net with questions.</p>',
     privacy:'<h2>Privacy Policy</h2><p>Contractor Desk collects only the information you provide during signup and the project data you enter. This data is stored using our PostgreSQL database and application services. When you use an AI feature, the information submitted for that feature is sent to OpenAI or Anthropic to generate the response. Hosting and account-email providers also process information needed to operate the service.</p><p>We may use your email to send product updates. You can opt out at any time. We do not sell your data.</p><p>Read the current Privacy Policy at /privacy.html.</p>',
     beta:'<h2>Beta Agreement</h2><p>You are using a beta version of Contractor Desk. Beta software may contain bugs, incomplete features, or unexpected behavior. By continuing you acknowledge this and agree not to use this software for mission-critical operations without appropriate backups.</p><p>Your feedback helps us improve the product. Beta access may be revoked or changed at any time. Thank you for helping us build a better product for contractors.</p>'
   };
@@ -5989,7 +5989,7 @@ function checkTrialStatus(user, cb){
 }
 
 function contactForSubscription(){
-  window.location.href='mailto:phillip@spencecontracting.com?subject=Subscription - Contractor Desk&body=Hi, I would like to subscribe to Contractor Desk at $79/month. My account email is: ';
+  window.location.href='mailto:phillip@spencecontracting.net?subject=Subscription - Contractor Desk&body=Hi, I would like to subscribe to Contractor Desk at $79/month. My account email is: ';
 }
 
 function getUserMeta(uid){

@@ -210,7 +210,7 @@ test('owner can prepare an export and email draft without contacting anyone',asy
  await page.evaluate(()=>openSettings());
  await expect(page.getByRole('link',{name:/one-page estimate guide/})).toHaveAttribute('href','/Contractor_Desk_Quick_Start.pdf');
  await page.getByText('Report a problem',{exact:true}).click();
- await expect(page.getByRole('link',{name:'Open a support email draft'})).toHaveAttribute('href',/^mailto:info@getcontractordesk.com/);
+ await expect(page.getByRole('link',{name:'Open a support email draft'})).toHaveAttribute('href',/^mailto:phillip@spencecontracting\.net\?/);
  await page.locator('#adminCardBackup button').click();
  await expect(page.locator('#backupStatus a')).toHaveText('Save backup file');
  await page.locator('#settingsAccessGroup summary').first().click();
