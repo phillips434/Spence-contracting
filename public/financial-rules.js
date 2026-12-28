@@ -1,6 +1,30 @@
 (function(root){
   'use strict';
-  const round=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
+  // Remove binary noise at half-cent boundaries, including negative credits.
+  const round=n=>Math.sign(n)*Math.round(Number((Math.abs(n)*100).toPrecision(15)))/100;
+  function businessDay(now,timeZone){
+    const options={timeZone:timeZone||'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'};
+    let format;
+    try{format=new Intl.DateTimeFormat('en-US',options);}
+    catch{format=new Intl.DateTimeFormat('en-US',{...options,timeZone:'America/New_York'});}
+    const parts=Object.fromEntries(format.formatToParts(new Date(now)).map(x=>[x.type,x.value]));
+    return parts.year+'-'+parts.month+'-'+parts.day;
+  }
+  const milestonePaid=m=>m.paid===true||m.isPaid===true||['paid','complete','completed'].includes(String(m.status||'').toLowerCase());
+  function applyCredit(m){
+    if(m.isCO&&m.amount<0)Object.assign(m,{paid:true,isCredit:true,creditApplied:true,dueImmediately:false,dueDate:''});
+    return m;
+  }
+  // Apply open credits from the end of the schedule. Keep the original invoice amounts intact.
+  function paymentView(rows){
+    let available=round(rows.reduce((a,m)=>a+(m.isCO&&m.amount<0?-Number(m.amount):0)-(milestonePaid(m)?Number(m.creditUsed||0):0),0));
+    return rows.slice().reverse().map(m=>{
+      if(m.amount<=0)return m;
+      const creditUsed=milestonePaid(m)?Number(m.creditUsed||0):Math.max(0,Math.min(available,Number(m.amount)));
+      if(!milestonePaid(m))available=round(available-creditUsed);
+      return creditUsed?{...m,creditUsed,amount:round(m.amount-creditUsed)}:m;
+    }).reverse();
+  }
   function number(value,label,options={}){
     if(value===''||value==null)return options.required?fail(label+' is required'):0;
     const n=Number(typeof value==='string'?value.replace(/,/g,''):value);
@@ -69,9 +93,21 @@
       }
       for(const [field,budget,actual] of [['scopeItems','budget','actual'],['choices','budgetAmt','actualAmt'],['costs','budgetAmt','actualAmt']]){
         const old=before[field]||[];
-        (doc[field]||[]).forEach((item,i)=>{if(changed(item,old[i])){number(item[budget],'Budget',{min:0});number(item[actual],'Actual cost',{min:0});dates(item.start,item.end);contact(item.assignPhone,'phone');contact(item.assignEmail,'email');}});
+        (doc[field]||[]).forEach((item,i)=>{if(changed(item,old[i])){if(changed(item[budget],old[i]?.[budget]))number(item[budget],'Budget',{min:0});number(item[actual],'Actual cost',{min:0});dates(item.start,item.end);contact(item.assignPhone,'phone');contact(item.assignEmail,'email');}});
       }
-      (doc.paymentMilestones||[]).forEach((m,i)=>{if(changed(m,(before.paymentMilestones||[])[i])){if(!String(m.name||m.label||'').trim())fail('Milestone name is required');number(m.amount,'Invoice amount',{min:0});
+      const creditIds=new Set();
+      let creditPool=0;
+      for(const m of doc.paymentMilestones||[]){
+        if(m.isCO&&m.amount<0){
+          if(m.coId&&creditIds.has(String(m.coId)))fail('Duplicate credit');
+          creditIds.add(String(m.coId));
+          creditPool-=Number(m.amount);
+        }else if(m.creditUsed)creditPool-=Number(m.creditUsed);
+      }
+      if(round(creditPool)<0)fail('Applied credit exceeds available credit');
+      (doc.paymentMilestones||[]).forEach((m,i)=>{if(changed(m,(before.paymentMilestones||[])[i])){if(!String(m.name||m.label||'').trim())fail('Milestone name is required');const amount=number(m.amount,'Invoice amount');
+          if(amount<0&&!(m.isCO&&m.coId&&(doc.changeOrders||[]).some(co=>co.status==='Approved'&&String(co.id)===String(m.coId)&&approvedAmount(co)===amount)))fail('Invoice amount must be at least 0 unless linked to an approved credit');
+          if(m.creditUsed!=null&&number(m.creditUsed,'Applied credit',{min:0})>amount)fail('Applied credit exceeds invoice');
         if(m.lineItems?.length&&changed(m.lineItems,(before.paymentMilestones||[])[i]?.lineItems)){
           let cents=0;for(const item of m.lineItems){if(!String(item.desc||'').trim())fail('Invoice line description is required');const amount=number(item.amount,'Invoice line amount');if(amount<0&&!item.isCredit)fail('Negative invoice amounts require a credit line');if(item.isCredit&&amount>0)fail('Credit amounts cannot be positive');cents+=Math.round(amount*100);}
           if(cents!==Math.round(Number(m.amount)*100))fail('Invoice line items must total the invoice amount');
@@ -94,26 +130,27 @@
     if(!newlyApproved.length)return doc;
     const amount=round(newlyApproved.reduce((a,co)=>a+approvedAmount(co),0));
     const existingBudget=Number(before.budget)||0;
-    doc.budget=round(existingBudget+amount);
+    doc.budget=Math.max(0,round(existingBudget+amount));
     const originalContract=before.clientTotal!=null?Number(before.clientTotal):before.estimateTotal!=null?Number(before.estimateTotal):null;
     if(originalContract!=null)doc.clientTotal=round(originalContract+amount);
     doc.paymentMilestones=doc.paymentMilestones||[];doc.scopeItems=doc.scopeItems||[];
     for(const co of newlyApproved){
       if(!co.id)fail('Change order identifier is required');
       co.clientAmount=approvedAmount(co);
-      if(!doc.paymentMilestones.some(m=>String(m.coId||'')===String(co.id)))doc.paymentMilestones.push({id:'co-payment-'+co.id,coId:co.id,name:'Change Order: '+co.title,amount:co.clientAmount,paid:false,isCO:true,dueImmediately:true,dueDate:new Date().toISOString().slice(0,10)});
-      if(!doc.scopeItems.some(x=>String(x.coId||'')===String(co.id)||x.desc==='[CO] '+co.title))doc.scopeItems.push({id:'co-scope-'+co.id,coId:co.id,desc:'[CO] '+co.title,budget:co.clientAmount,actual:0,complete:'Not Started',category:'Change Order'});
+      if(!doc.paymentMilestones.some(m=>String(m.coId||'')===String(co.id)))doc.paymentMilestones.push({id:'co-payment-'+co.id,coId:co.id,name:'Change Order: '+co.title,amount:co.clientAmount,paid:false,isCO:true,dueImmediately:true,dueDate:businessDay(Date.now(),doc.timeZone)});
+      if(co.clientAmount<0)applyCredit(doc.paymentMilestones.find(m=>String(m.coId||'')===String(co.id)));
+      if(!doc.scopeItems.some(x=>String(x.coId||'')===String(co.id)||x.desc==='[CO] '+co.title))doc.scopeItems.push({id:'co-scope-'+co.id,coId:co.id,desc:'[CO] '+co.title,budget:Math.max(0,co.clientAmount),actual:0,complete:'Not Started',category:'Change Order'});
     }
     return doc;
   }
   function project(p){
     const costBudget=number(p.budget,'Budget'),spent=number(p.spent,'Spent');
     const scheduled=round((p.paymentMilestones||[]).reduce((a,m)=>a+(Number(m.amount)||0),0));
-    const paid=round((p.paymentMilestones||[]).filter(m=>m.paid===true||m.isPaid===true||['paid','complete','completed'].includes(String(m.status||'').toLowerCase())).reduce((a,m)=>a+(Number(m.amount)||0),0));
+    const paid=round((p.paymentMilestones||[]).filter(m=>milestonePaid(m)&&m.amount>0).reduce((a,m)=>a+Number(m.amount)-Number(m.creditUsed||0),0));
     const contract=p.clientTotal!=null?number(p.clientTotal,'Contract total'):p.estimateTotal!=null?number(p.estimateTotal,'Contract total'):null;
     return {budget:costBudget,spent,remaining:round(costBudget-spent),budgetPercent:costBudget>0?Math.round(spent/costBudget*100):null,contract,scheduled,paid,balance:contract==null?round(scheduled-paid):round(contract-paid),scheduleGap:contract==null?null:round(contract-scheduled)};
   }
-  const api={round,number,contact,dates,line,validate,project,approvedAmount,reconcileApprovals,itemizeChangeOrder};
+  const api={businessDay,applyCredit,milestonePaid,paymentView,round,number,contact,dates,line,validate,project,approvedAmount,reconcileApprovals,itemizeChangeOrder};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.CDFinance=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

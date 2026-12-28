@@ -122,7 +122,7 @@ describe('reported communication and daily log failures',()=>{
   it('does not mark an invoice sent when no recipient contact is available',()=>{
     let saves=0;const p={client:'Customer',paymentMilestones:[{name:'Deposit',amount:500}]};
     const c={gpr:()=>p,DD:{},window:{location:{origin:'https://example.com',pathname:'/'}},alert(){},saveP:()=>saves++};
-    vm.runInNewContext(source('sendProjectInvoice'),c);c.sendProjectInvoice(0);
+    c.CDFinance=require('../public/financial-rules');c.milestonePaid=c.CDFinance.milestonePaid;vm.runInNewContext(source('sendProjectInvoice'),c);c.sendProjectInvoice(0);
     assert.strictEqual(p.paymentMilestones[0].sentAt,undefined);assert.strictEqual(saves,0);
   });
   it('subcontractor log resolves the crew from the assigned scope without an undefined variable',async()=>{
