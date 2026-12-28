@@ -412,20 +412,20 @@ button.pm-cb{width:44px;height:44px}
 <div id="trialExpiredScreen" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:#F4F5F7;z-index:200;overflow-y:auto">
   <div style="max-width:420px;margin:0 auto;padding:60px 24px;text-align:center">
     <img id="trialLogo" src="" style="max-height:100px;object-fit:contain;margin-bottom:20px;display:block;margin-left:auto;margin-right:auto"/>
-    <div style="font-size:22px;font-weight:800;color:#1C1C1E;margin-bottom:12px">Your Trial Has Ended</div>
-    <div style="font-size:15px;color:#666;margin-bottom:32px;line-height:1.6">Your 14-day free trial is over. Subscribe to keep access to all your projects and data.</div>
+    <div style="font-size:22px;font-weight:800;color:#1C1C1E;margin-bottom:12px">Subscription required</div>
+    <div class="trial-msg" role="status" style="font-size:15px;color:#666;margin-bottom:32px;line-height:1.6">Subscribe or update your billing details to continue.</div>
     <div style="background:#fff;border-radius:14px;padding:24px;margin-bottom:24px;border:2px solid #2858BD">
-      <div style="font-size:36px;font-weight:900;color:#2858BD">$79<span style="font-size:16px;font-weight:400;color:#888">/month</span></div>
+      <div style="font-size:36px;font-weight:900;color:#2858BD">$100<span style="font-size:16px;font-weight:400;color:#888">/month</span></div>
       <div style="font-size:13px;color:#888;margin-top:4px;margin-bottom:16px">Unlimited projects &amp; estimates</div>
       <div style="font-size:13px;color:#555;line-height:2;text-align:left">
         &#10003; All project management features<br/>
         &#10003; AI-powered estimating<br/>
         &#10003; Client portal &amp; e-signatures<br/>
         &#10003; Daily logs, punch lists, change orders<br/>
-        &#10003; Unlimited storage
+        &#10003; 3 users included
       </div>
     </div>
-    <button onclick="contactForSubscription()" style="width:100%;background:#2858BD;border:none;border-radius:12px;color:#fff;padding:16px;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:12px">Subscribe Now — $79/month</button>
+    <button id="subscribeButton" onclick="contactForSubscription(this)" style="width:100%;background:#2858BD;border:none;border-radius:12px;color:#fff;padding:16px;font-size:16px;font-weight:700;cursor:pointer;margin-bottom:12px">Test billing · $100/month</button>
     <button onclick="signOutUser()" title="Sign Out" style="width:100%;background:none;border:none;color:#888;font-size:13px;cursor:pointer;padding:8px">Sign out</button>
   </div>
 </div>
@@ -666,6 +666,7 @@ button.pm-cb{width:44px;height:44px}
     <span class="phead-title">Settings</span>
   </div>
   <div style="padding:14px">
+    <div class="wcard" hidden id="billingSettings"><strong>Subscription · Test mode</strong><p>Manage your payment method, invoices and cancellation through Stripe.</p><button class="btn-dark" onclick="contactForSubscription(this)">Manage billing</button></div>
     <div class="wcard"><strong>Getting started</strong><p style="font-size:14px;line-height:1.5">Walk through company setup, your first project, estimates, and daily work.</p><button class="btn-dark" onclick="openGettingStarted(0)">Start walkthrough</button></div>
           <div class="wcard" id="adminCardBackup" style="display:none;border:2px solid #2EAA72;background:#EDFAF4">
         <div style="font-size:14px;font-weight:700;color:#1A7A4E;margin-bottom:6px">&#128190; Backup All Data</div>
@@ -5306,6 +5307,8 @@ function saveProject(){var client=document.getElementById("fClient").value.trim(
     T(editId?"Updated!":"Added! "+jobNum);pushNotification(editId?"Project '"+client+"' updated":"New project "+jobNum+": "+client,client,id);document.getElementById("addPage").removeAttribute?.("data-dirty");document.getElementById("addPage").classList.remove("show");currentId=id;openDetail(id);}).catch(function(err){console.error('Project save error:', err);T('Error saving project: '+(err&&err.message?err.message:err));});
 }).catch(function(err){console.error('Project save error:', err);T('Error saving project: '+(err&&err.message?err.message:err));});}
 function openSettings(){
+  var card=document.getElementById('billingSettings');
+  if(card)card.hidden=window._sessionPlan!=='paid'||window._sessionWorkspaceType==='team';
   document.getElementById("settingsPage").classList.add("show");
   document.getElementById("settingsPage").scrollTop=0;
   organizeSettings();
@@ -5503,6 +5506,10 @@ auth.onAuthStateChanged(function(user){
         document.getElementById('authScreen').style.display='none';
         document.getElementById('mainView').style.display='none';
         var screen = document.getElementById('trialExpiredScreen');
+        var billingButton=document.getElementById('subscribeButton');
+        if(billingButton)billingButton.hidden=reason!=='expired';
+        var notice=screen.querySelector('.trial-msg');
+        if(notice)notice.textContent=reason==='expired'?'Test mode. Subscribe or update your payment details. If you just paid, refresh after a few seconds.':'Access could not be confirmed. Try again or contact support.';
         if(reason==='revoked'){
           var msg = screen.querySelector('.trial-msg');
           if(msg){
@@ -5548,6 +5555,10 @@ auth.onAuthStateChanged(function(user){
         document.getElementById('authScreen').style.display='none';
         document.getElementById('mainView').style.display='none';
         var screen = document.getElementById('trialExpiredScreen');
+        var billingButton=document.getElementById('subscribeButton');
+        if(billingButton)billingButton.hidden=reason!=='expired';
+        var notice=screen.querySelector('.trial-msg');
+        if(notice)notice.textContent=reason==='expired'?'Test mode. Subscribe or update your payment details. If you just paid, refresh after a few seconds.':'Access could not be confirmed. Try again or contact support.';
         if(reason==='revoked'){
           var msg = screen.querySelector('.trial-msg');
           if(msg){
@@ -5938,7 +5949,11 @@ function checkTrialStatus(user, cb){
       return;
     }
     // Owner or paid plan always gets in
-    if(data.plan==='owner'||data.plan==='paid'){ cb(true); return; }
+    if(data.plan==='owner'||data.plan==='paid'){
+      if(data.plan==='paid'&&data.subscriptionEnd&&Number(data.subscriptionEnd)<=Date.now())cb(false,'expired');
+      else cb(true);
+      return;
+    }
     // Team members get in if their ownerUid account is active
     if(data.plan==='team'){ cb(true); return; }
     // Check trial
@@ -5948,8 +5963,19 @@ function checkTrialStatus(user, cb){
   }).catch(function(){ cb(false,'access-unavailable'); });
 }
 
-function contactForSubscription(){
-  window.location.href='mailto:phillip@spencecontracting.com?subject=Subscription - Contractor Desk&body=Hi, I would like to subscribe to Contractor Desk at $79/month. My account email is: ';
+async function contactForSubscription(button){
+  if(button.disabled)return;
+  button.disabled=true;
+  var label=button.textContent;
+  button.textContent='Opening Stripe…';
+  try{
+    var response=await fetch('/api/billing/session',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(35000)});
+    var result=await response.json();
+    if(!response.ok)throw Error(result.error||'Please sign in again.');
+    window.location.assign(result.url);
+  }catch(err){
+    alert(err.name==='TimeoutError'?'Stripe took too long. Please try again.':err.message);
+  }finally{button.disabled=false;button.textContent=label;}
 }
 
 function getUserMeta(uid){

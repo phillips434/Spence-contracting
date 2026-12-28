@@ -1254,6 +1254,7 @@ const corsOptions = {
 
 app.options(/.*/, cors(corsOptions));
 app.use(cors(corsOptions));
+require('./lib/stripeSandbox').installStripeSandbox(app);
 app.use(express.json({ limit: "10mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
