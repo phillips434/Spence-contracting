@@ -203,3 +203,27 @@ test('a cancelled draft cannot overwrite the next change order when its AI reply
  await expect(page.locator('#coQuestionCard')).toHaveCount(0);
  await expect(page.locator('#coBudget')).toHaveValue('');
 });
+
+test('owner can prepare an export and email draft without contacting anyone',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await fixture(page,dataset());
+ await page.evaluate(()=>openSettings());
+ await expect(page.getByRole('link',{name:/one-page estimate guide/})).toHaveAttribute('href','/Contractor_Desk_Quick_Start.pdf');
+ await page.getByText('Report a problem',{exact:true}).click();
+ await expect(page.getByRole('link',{name:'Open a support email draft'})).toHaveAttribute('href',/^mailto:info@getcontractordesk.com/);
+ await page.locator('#adminCardBackup button').click();
+ await expect(page.locator('#backupStatus a')).toHaveText('Save backup file');
+ await page.locator('#settingsAccessGroup summary').first().click();
+ await page.locator('#inviteEmail').fill('crew@example.invalid');
+ await page.getByRole('button',{name:'Save invite',exact:true}).click();
+ await expect(page.locator('#inviteStatus')).toContainText('No email has been sent');
+ await expect(page.locator('#inviteStatus a')).toHaveAttribute('href',/^mailto:crew@example.invalid\?/);
+});
+test('company export stays hidden if the session is not the workspace owner',async({page})=>{
+ await fixture(page,dataset());
+ await page.route('**/api/data/session',route=>route.fulfill({json:{ok:true,session:{role:'field',workspaceOwnerUid:'other',status:'active'}}}));
+ await page.evaluate(async()=>{openSettings();await backupAllData();});
+ await expect(page.locator('#adminCardBackup')).toBeHidden();
+ await expect(page.locator('#backupStatus')).toContainText('Only the company owner');
+ await expect(page.locator('#backupStatus a')).toHaveCount(0);
+});
