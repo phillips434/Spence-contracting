@@ -8,6 +8,9 @@ async function fixture(page,data){
   const req=route.request(),u=new URL(req.url()),url=u.pathname;let out={},status=200;
   if(!url.startsWith('/api/')){const file=path.join(root,url==='/'?'index.html':url);return route.fulfill({status:200,body:fs.readFileSync(file),contentType:url.endsWith('.js')?'application/javascript':'text/html'});}
   const profile={id:'cd_qa',uid:'cd_qa',name:'QA Owner',email:'qa@example.invalid',plan:'paid',agreedToTerms:true};
+  if(data.access==='expired')Object.assign(profile,{plan:'trial',trialEnd:Date.now()-86400000});
+  if(data.access==='revoked')profile.status='revoked';
+  if(data.access==='offline'&&url==='/api/data/identity/self')return route.fulfill({status:503,json:{error:'Temporarily offline'}});
   if(url==='/api/auth/session')out={user:profile};
   else if(url==='/api/data/session')out={session:{companyId:'company',workspaceOwnerUid:'cd_qa',role:'owner',status:'active'}};
   else if(url==='/api/data/identity/self')out={document:profile};
@@ -37,7 +40,7 @@ async function fixture(page,data){
   }else out={ok:true};
   return route.fulfill({status,json:{ok:status===200,...out}});
  });
- await page.goto('https://cd-qa.invalid/');await expect(page.locator('#cards')).toContainText('Bellevue QA');
+ await page.goto('https://cd-qa.invalid/');if(data.access)return;await expect(page.locator('#cards')).toContainText('Bellevue QA');
 }
 for(const width of [390,1280]){
  test('financial workflow, repeated taps, and invoice navigation at '+width+'px',async({page})=>{
@@ -210,7 +213,7 @@ test('owner can prepare an export and email draft without contacting anyone',asy
  await page.evaluate(()=>openSettings());
  await expect(page.getByRole('link',{name:/one-page estimate guide/})).toHaveAttribute('href','/Contractor_Desk_Quick_Start.pdf');
  await page.getByText('Report a problem',{exact:true}).click();
- await expect(page.getByRole('link',{name:'Open a support email draft'})).toHaveAttribute('href',/^mailto:info@getcontractordesk.com/);
+ await expect(page.getByRole('link',{name:'Open a support email draft'})).toHaveAttribute('href',/^mailto:phillip@spencecontracting\.net\?/);
  await page.locator('#adminCardBackup button').click();
  await expect(page.locator('#backupStatus a')).toHaveText('Save backup file');
  await page.locator('#settingsAccessGroup summary').first().click();
@@ -227,3 +230,26 @@ test('company export stays hidden if the session is not the workspace owner',asy
  await expect(page.locator('#backupStatus')).toContainText('Only the company owner');
  await expect(page.locator('#backupStatus a')).toHaveCount(0);
 });
+
+for(const width of [375,1280]){
+ for(const access of ['expired','revoked','offline']){
+  test('account notice '+access+' at '+width+'px',async({page})=>{
+   const data=dataset();data.access=access;
+   await page.setViewportSize({width,height:730});
+   await fixture(page,data);
+   const screen=page.locator('#trialExpiredScreen');
+   await expect(screen).toBeVisible();
+   await expect(page.locator('#mainView')).toBeHidden();
+   await expect(screen).not.toContainText('$79');
+   await expect(screen).toContainText({expired:'without an automatic charge',revoked:'company administrator',offline:'Check your connection'}[access]);
+   if(access==='revoked')await expect(screen.locator('a')).toBeHidden();
+   else await expect(screen.locator('a')).toHaveAttribute('href',/^mailto:phillip@spencecontracting\.net\?/);
+   expect(await screen.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
+   if(access==='offline'){
+    data.access=null;
+    await screen.getByRole('button',{name:'Try again'}).click();
+    await expect(page.locator('#cards')).toContainText('Bellevue QA');
+   }else await expect(page.locator('#accessRetry')).toBeHidden();
+  });
+ }
+}
