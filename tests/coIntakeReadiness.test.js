@@ -12,7 +12,7 @@ function runBrowserSnippet(snippet, context) {
   context.currentUser = context.currentUser || null;
   context.eCol = context.eCol || { doc: () => ({ set: () => Promise.resolve() }) };
   context.resolveCurrentOwnerUid = context.resolveCurrentOwnerUid || (() => Promise.resolve(context.currentUser && context.currentUser.uid));
-  for (const name of ['normalizeProjectClass', 'resolveEstimateProjectClass', 'sanitizeScopeText', 'addUniqueScopeItem', 'buildCanonicalCustomerScope', 'getCanonicalCustomerScope', 'parseScopeSectionText', 'setScopeSectionValue', 'deriveAuthoritativeLaborFromScope', 'withSharedOwnerMetadata', 'shouldUseIntakeGate']) {
+  for (const name of ['localDay', 'normalizeProjectClass', 'resolveEstimateProjectClass', 'sanitizeScopeText', 'addUniqueScopeItem', 'buildCanonicalCustomerScope', 'getCanonicalCustomerScope', 'parseScopeSectionText', 'setScopeSectionValue', 'deriveAuthoritativeLaborFromScope', 'withSharedOwnerMetadata', 'shouldUseIntakeGate']) {
     if (typeof context[name] === 'function') continue;
     const start = html.indexOf('function ' + name + '(');
     const next = html.indexOf('\nfunction ', start + 1);

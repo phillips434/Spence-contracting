@@ -51,7 +51,7 @@ describe('beta review financial regressions',()=>{
   assert.equal(c.isOpenEstimate({status:'Draft',converted:true},today),false);
  });
  it('preserves a zero percent markup when editing or using company defaults',()=>{
-  const nodes={};const c=load(['openEditEstimate','openNewEstimate','openAddLineItem'],{DD:{aiProfile:{markup:0}},ger:()=>({id:'qa',markup:0}),document:{getElementById:id=>nodes[id]||(nodes[id]={value:'',classList:{add(){}}})}});
+  const nodes={};const c=load(['localDay','openEditEstimate','openNewEstimate','openAddLineItem'],{DD:{aiProfile:{markup:0}},ger:()=>({id:'qa',markup:0}),document:{getElementById:id=>nodes[id]||(nodes[id]={value:'',classList:{add(){}}})}});
   c.openEditEstimate();assert.equal(nodes.efMarkup.value,0);c.openNewEstimate();assert.equal(nodes.efMarkup.value,0);c.openAddLineItem();assert.equal(nodes.liMarkup.value,0);assert.equal(nodes.liMarkupS.value,0);
  });
  it('does not mark change orders sent or create tokens without contact details',()=>{
@@ -64,7 +64,7 @@ describe('beta review financial regressions',()=>{
   assert.equal(p.changeOrders[0].status,'Ready for Client Review');assert.equal(p.changeOrders[0].sentAt,undefined);assert.equal(p.changeOrders[0].deliveryState,'draft-opened');assert.match(activity,/delivery not confirmed/);
  });
  it('renders the corrected pipeline and overdue payment alert from canonical payment records',()=>{
-  const node={innerHTML:''};const c=load([...base,'compactMoney','isOpenEstimate','renderDashboard'],{projects:[{status:'Planning',paymentMilestones:[{amount:100,dueDate:'2000-01-01'},{amount:100,dueDate:'2000-01-01',isPaid:true}]}],estimates:[{status:'Draft',lineItems:[{total:1000}]},{status:'Declined',lineItems:[{total:2000}]},{status:'Expired',lineItems:[{total:3000}]},{status:'Approved',signedAt:1,lineItems:[{total:4000}]}],inWorkView:()=>true,document:{getElementById:()=>node}});
+  const node={innerHTML:'',querySelector:()=>null};const c=load([...base,'projectContractSummary','escapeHtmlText','fmtFull','localDay','compactMoney','isOpenEstimate','renderDashboard'],{projects:[{status:'Planning',paymentMilestones:[{amount:100,dueDate:'2000-01-01'},{amount:100,dueDate:'2000-01-01',isPaid:true}]}],estimates:[{status:'Draft',lineItems:[{total:1000}]},{status:'Declined',lineItems:[{total:2000}]},{status:'Expired',lineItems:[{total:3000}]},{status:'Approved',signedAt:1,lineItems:[{total:4000}]}],inWorkView:()=>true,document:{getElementById:()=>node}});
   c.renderDashboard();assert.match(node.innerHTML,/\$1K/);assert.match(node.innerHTML,/1 pending/);assert.match(node.innerHTML,/1 payment milestone overdue/);assert(!node.innerHTML.includes('$10K'));
  });
 });

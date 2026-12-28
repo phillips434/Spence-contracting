@@ -6,5 +6,12 @@ describe('PWA shell caching and company data isolation',()=>{
  it('caches the successful public shell and restores it offline',async()=>{const f=fixture(),e=event('/');f.handlers.fetch(e);await e.response;await Promise.all(e.waits);assert.strictEqual(f.writes[0].key,'/');const offline=fixture({offline:true}),o=event('/');offline.handlers.fetch(o);assert.strictEqual(await o.response,offline.cached);});
  it('does not cache failed responses',async()=>{const f=fixture({ok:false}),e=event('/');f.handlers.fetch(e);assert.strictEqual((await e.response).ok,false);await Promise.all(e.waits);assert.strictEqual(f.writes.length,0);});
  it('cleans only prior Contractor Desk shell caches',async()=>{const f=fixture(),e={waitUntil:p=>{e.done=p;}};f.handlers.activate(e);await e.done;assert.deepStrictEqual(f.deleted,['contractordesk-v3','contractordesk-shell-postgres-v2']);});
- it('registers a same-origin script and avoids reloading during first installation',()=>{const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');assert(html.includes("register('/service-worker.js', {scope:'/',updateViaCache:'none'})"));assert(html.includes('if(hadController) window.location.reload()'));assert(!html.includes('serviceWorker.register(URL.createObjectURL'));});
+ it('registers a same-origin script and avoids reloading during first installation',async()=>{const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');assert(html.includes("register('/service-worker.js', {scope:'/',updateViaCache:'none'})"));const registration=html.slice(html.indexOf('function registerServiceWorker('),html.indexOf('function handleLogoUpload('));
+ const events={},messages=[];let updates=0,reloads=0;
+ const reg={update:async()=>{updates++},waiting:{postMessage:m=>messages.push(m)}};
+ const ctx={navigator:{serviceWorker:{register:async()=>reg}},window:{addEventListener:(n,cb)=>events[n]=cb,location:{reload:()=>reloads++}},console};
+ vm.runInNewContext(registration,ctx);ctx.registerServiceWorker();await Promise.resolve();await Promise.resolve();
+ assert.equal(updates,1);assert.equal(reloads,0);assert.deepEqual(messages,[]);
+ events.pagehide();assert.deepEqual(messages,['skipWaiting']);assert.equal(reloads,0);
+ assert(!html.includes('serviceWorker.register(URL.createObjectURL'));});
 });
