@@ -87,6 +87,14 @@ describe('record list transfer',()=>{
    rows[0].legacy_payload.notes='changed';
    assert.equal((await (await fetch(url,{headers})).json()).documents[0].notes,'changed');
    assert.equal((await (await fetch(url)).json()).documents[0].notes,'changed');
+   const logo='abcdefgh'.repeat(500);
+   rows=[logo,logo,'different',logo].map((logoData,i)=>({legacy_id:'row'+i,legacy_payload:{logoData}}));
+   const packed=await (await fetch(url,{headers:{'X-CD-Sync':'2'}})).json();
+   assert.equal(packed.documents[1].logoData,undefined);
+   load('restoreListLogos').restoreListLogos(packed);
+   const full=await (await fetch(url,{headers:{'X-CD-Sync':'1'}})).json();
+   assert.deepEqual(packed.documents,full.documents);
+   assert.equal(rows[1].legacy_payload.logoData,logo);
   }finally{server.close();}
  });
 });

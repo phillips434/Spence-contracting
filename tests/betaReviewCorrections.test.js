@@ -64,7 +64,9 @@ describe('beta review financial regressions',()=>{
   assert.equal(p.changeOrders[0].status,'Ready for Client Review');assert.equal(p.changeOrders[0].sentAt,undefined);assert.equal(p.changeOrders[0].deliveryState,'draft-opened');assert.match(activity,/delivery not confirmed/);
  });
  it('renders the corrected pipeline and overdue payment alert from canonical payment records',()=>{
-  const node={innerHTML:'',querySelector:()=>null};const c=load([...base,'projectContractSummary','escapeHtmlText','fmtFull','localDay','compactMoney','isOpenEstimate','renderDashboard'],{projects:[{status:'Planning',paymentMilestones:[{amount:100,dueDate:'2000-01-01'},{amount:100,dueDate:'2000-01-01',isPaid:true}]}],estimates:[{status:'Draft',lineItems:[{total:1000}]},{status:'Declined',lineItems:[{total:2000}]},{status:'Expired',lineItems:[{total:3000}]},{status:'Approved',signedAt:1,lineItems:[{total:4000}]}],inWorkView:()=>true,document:{getElementById:()=>node}});
+  const node={innerHTML:'',querySelector:()=>null};const c=load([...base,'projectContractSummary','escapeHtmlText','fmtFull','localDay','compactMoney','isOpenEstimate','renderDashboard'],{projects:[{status:'Planning',paymentMilestones:[{amount:-1800,dueDate:'2000-01-01'},{amount:0,dueDate:'2000-01-01'},{amount:100,dueDate:'2000-01-01'},{amount:100,dueDate:'2000-01-01',isPaid:true}]}],estimates:[{status:'Draft',lineItems:[{total:1000}]},{status:'Declined',lineItems:[{total:2000}]},{status:'Expired',lineItems:[{total:3000}]},{status:'Approved',signedAt:1,lineItems:[{total:4000}]}],inWorkView:()=>true,document:{getElementById:()=>node}});
   c.renderDashboard();assert.match(node.innerHTML,/\$1K/);assert.match(node.innerHTML,/1 pending/);assert.match(node.innerHTML,/1 payment milestone overdue/);assert(!node.innerHTML.includes('$10K'));
+  assert(!node.innerHTML.includes('1,800.00'));
+  c.estimatesSyncReady=false;c.renderDashboard();assert.match(node.innerHTML,/Loading estimates/);assert(!node.innerHTML.includes('0 pending'));
  });
 });

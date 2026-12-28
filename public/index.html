@@ -442,7 +442,7 @@ button.pm-cb{width:44px;height:44px}
       <button class="btn-orange" id="btnNew">+ New project</button>
     </div>
   </div>
-  <div class="sync-bar"><div class="sdot" id="syncDot"></div><span id="syncLabel" role="status">Connecting...</span><button hidden id="retryRefresh" onclick="if(retryRefresh)retryRefresh()">Retry refresh</button><span style="margin-left:auto;font-size:9px;color:#aaa;opacity:0.6">v219</span></div>
+  <div class="sync-bar"><div class="sdot" id="syncDot"></div><span id="syncLabel" role="status">Connecting...</span><button hidden id="retryRefresh" onclick="if(retryRefresh)retryRefresh()">Retry refresh</button><span style="margin-left:auto;font-size:9px;color:#aaa;opacity:0.6">v220</span></div>
   <div class="main-nav">
     <button class="nav-tab on" id="navProjects"><svg class="cd-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h6l2 2h10v12H3Z"/></svg> Projects</button>
     <button class="nav-tab" id="navEstimates"><svg class="cd-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h6"/></svg> Estimates</button>
@@ -1034,6 +1034,7 @@ var COLORS=["#2858BD","#3A78E8","#2EAA72","#9B6BE8","#E8B43A","#E83A6C"];
 var STATUS_COLORS=["#2858BD","#3A78E8","#2EAA72","#999","#E8B43A","#9B6BE8"];
 var EST_SC={"Ready for Client Review":"#3A78E8",Draft:"#888","Sent to Client":"#3A78E8",Approved:"#2EAA72",Declined:"#E83A6C",Expired:"#E8B43A"};
 var projects=[],estimates=[],activeFilter="All",currentId=null,currentTab="scope",selColor=0,editId=null;
+var projectsSyncReady=false;
 var estimatesSyncReady=false;
 var calMonth=new Date(),editScopeIdx=-1,editChoiceIdx=-1,editLineItemIdx=-1;
 var notifications=[],unreadCount=0,currentEstId=null,editEstId=null,liTabMode="detailed",mainTabMode="projects",currentEstTab="details";
@@ -1814,6 +1815,13 @@ function delTeamMember(i){
   saveSettingsSilent().then(function(){renderTeamList();T("Removed.");}).catch(function(){});
 }
 
+function restoreListLogos(result){
+  result.logoRefs.forEach(function(pair){
+    var logo=result.documents[pair[1]].logoData;
+    if(typeof logo!=='string')throw Error('Missing company logo. Refresh to retry.');
+    result.documents[pair[0]].logoData=logo;
+  });
+}
 function startSync(){
   var uid=currentUser?currentUser.uid:null;
   if(CD_USE_POSTGRES){
@@ -1830,7 +1838,7 @@ function startSync(){
       busy[kind]=true;
       var start=syncEpoch,ctrl=controllers[kind]=new AbortController();
       var timeout=setTimeout(function(){ctrl.abort();},75000);
-      var headers={'X-CD-Sync':'1'};
+      var headers={'X-CD-Sync':'2'};
       if(versions[kind]&&versionEpoch[kind]===start)headers['X-CD-Revision']=versions[kind];
       pgFetchJson('/api/data/'+kind,{headers:headers,signal:ctrl.signal}).then(function(r){
         if(stopped||ctrl.signal.aborted)return;
@@ -1840,8 +1848,9 @@ function startSync(){
         }
         if(!r.unchanged){
           if(!Array.isArray(r.documents))throw Error('Missing records');
+          if(r.logoRefs&&r.logoRefs.length)restoreListLogos(r);
           if(kind==='projects'){
-            projects=r.documents.map(rememberProjectSnapshot);
+            projects=r.documents.map(rememberProjectSnapshot);projectsSyncReady=true;
             renderAll();
           }else{
             estimates=r.documents.filter(function(e){return !(e.converted===true||e.status==='Converted');}).map(rememberRecordSnapshot);
@@ -1999,6 +2008,12 @@ function projectContractSummary(jobs){
 }
 function renderDashboard(){
   var el=document.getElementById("dashContent");
+  if(typeof projectsSyncReady!=='undefined'&&!projectsSyncReady){
+    el.innerHTML='<p role="status">Loading job totals…</p>';return;
+  }
+  function overduePayment(m){
+    return !milestonePaid(m)&&Number(m.amount)>0&&!m.isCredit&&m.dueDate&&m.dueDate<today;
+  }
   var dailyProjects=projects.filter(function(p){return inWorkView(p,'work');});var dailyEstimates=estimates.filter(function(e){return inWorkView(e,'work');});
   var now=Date.now();
   var today=localDay();
@@ -2021,7 +2036,7 @@ function renderDashboard(){
   var overdueProjects=active.filter(function(p){return p.endDate&&p.endDate<today;});
   var unpaidMilestones=0;
   dailyProjects.forEach(function(p){
-    (p.paymentMilestones||[]).forEach(function(m){if(!milestonePaid(m)&&m.dueDate&&m.dueDate<today)unpaidMilestones++;});
+    (p.paymentMilestones||[]).forEach(function(m){if(overduePayment(m))unpaidMilestones++;});
   });
 
   var html='';
@@ -2041,7 +2056,7 @@ function renderDashboard(){
       }
       if(section==='timeline'&&overdueProjects.includes(p))add('Due '+fmtFull(p.endDate));
       if(section==='payments')(p.paymentMilestones||[]).forEach(function(m){
-        if(!milestonePaid(m)&&m.dueDate&&m.dueDate<today)add((m.name||'Payment')+' · $'+moneyAmount(m.amount)+' · due '+fmtFull(m.dueDate));
+        if(overduePayment(m))add((m.name||'Payment')+' · $'+moneyAmount(m.amount)+' · due '+fmtFull(m.dueDate));
       });
       if(section==='punch-list')(p.punchList||[]).forEach(function(i){if(!i.done)add(i.text||'Punch item');});
       if(section==='change-orders')(p.changeOrders||[]).forEach(function(c){if(c.status==='Pending')add(c.title||'Change order');});
@@ -2068,8 +2083,12 @@ function renderDashboard(){
   // Pipeline
   html+='<div class="dash-card" style="border-left:4px solid #2858BD">';
   html+='<div class="dash-label">Estimate Pipeline</div>';
+  if(typeof estimatesSyncReady!=='undefined'&&!estimatesSyncReady){
+    html+='<div class="dash-sub" role="status">Loading estimates…</div></div>';
+  }else{
   html+='<div class="dash-val" style="color:#2858BD">'+compactMoney(totalEstVal)+'</div>';
   html+='<div class="dash-sub">'+pendingEst.length+' pending</div></div>';
+  }
   // Total project budget
   html+='<div class="dash-card" style="border-left:4px solid #E8B43A">';
   html+='<div class="dash-label">Total Project Budget</div>';
@@ -5419,7 +5438,7 @@ auth.onAuthStateChanged(function(user){
     window._editProjectBaseline=null;punchGeneration++;Array.from(logDrafts.keys()).forEach(dropLogDraft);
     closeProjectInvoiceItems(true);
     document.getElementById('tabBody').replaceChildren();
-    refreshIssues={};recordSaveError=false;lastRecordSavedAt=0;
+    projectsSyncReady=false;refreshIssues={};recordSaveError=false;lastRecordSavedAt=0;
     currentUser=null;_activeUid=null;currentId=null;currentEstId=null;savedSettingsSnapshot=null;settingsDisplaySnapshot=null;
     projects=[];estimates=[];notifications=[];preparedSharedLinks={};estimatesSyncReady=false;
     document.querySelectorAll('.page.show,.modal.show').forEach(function(el){el.classList.remove('show');});
@@ -5737,7 +5756,7 @@ function backupAllData(){
       return Promise.all([col.get(),eCol.get(),sCol.doc(workspaceSettingsDoc(workspaceUid)).get()]).then(function(results){
         if(!currentUser||currentUser.uid!==uid)throw new Error('Your session changed. Sign in and try again.');
         if(!results[2].exists)throw new Error('Company settings could not be found. Backup was not created.');
-        var backup={schemaVersion:2,exportedAt:new Date().toISOString(),appVersion:'v219',workspaceUid:workspaceUid,settings:results[2].data(),projects:companyBackupRecords(results[0],uid,workspaceUid,memberUids),estimates:companyBackupRecords(results[1],uid,workspaceUid,memberUids)};
+        var backup={schemaVersion:2,exportedAt:new Date().toISOString(),appVersion:'v220',workspaceUid:workspaceUid,settings:results[2].data(),projects:companyBackupRecords(results[0],uid,workspaceUid,memberUids),estimates:companyBackupRecords(results[1],uid,workspaceUid,memberUids)};
         var blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
         if(backupDownloadUrl)URL.revokeObjectURL(backupDownloadUrl);
         backupDownloadUrl=URL.createObjectURL(blob);
