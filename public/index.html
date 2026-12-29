@@ -338,7 +338,9 @@ button.pm-cb{width:44px;height:44px}
     <!-- SIGN UP FORM -->
     <div id="signUpForm" style="display:none">
       <div style="background:#EEF2FF;border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;color:#2858BD;line-height:1.5">
-        &#127381; <strong>14-day free trial</strong> — no credit card required. Full access to everything.
+        <strong>14-day free trial for new companies</strong><br>
+        $100 per month per company for up to 3 users (owner + 2 teammates) if you choose to continue. No card required. No automatic charge.<br>
+        Invited teammates join their company’s existing workspace.
       </div>
       <div style="margin-bottom:14px">
         <label style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:6px">Your Name</label>
@@ -666,6 +668,7 @@ button.pm-cb{width:44px;height:44px}
       <p><a href="/Contractor_Desk_Quick_Start.pdf" target="_blank" rel="noopener">Open the one-page estimate guide (PDF)</a></p>
       <details class="more-actions"><summary>How can I practice without emailing a customer?</summary><p>Under Estimates, choose + New estimate. Use TEST Deck as the client, choose Residential and enter a project type. Leave contact details blank. Save as Draft and find it under Tests. Use More estimate options → Client preview to see the customer view.</p></details>
       <details class="more-actions"><summary>Do I need a project before I quote?</summary><p>No. Start with an estimate. After approval, use More estimate options → Create project. Create a standalone project only for jobs you already have.</p></details>
+      <details class="more-actions"><summary>What does Contractor Desk cost?</summary><p>The plan is $100 per month per company for up to 3 users, including the owner. Crew contacts do not count. A new company gets a 14-day free trial with no automatic charge. Contact support to continue after the trial.</p></details>
       <details class="more-actions"><summary>How does a teammate get access?</summary><p>The owner saves an invitation under Account access and crew contacts, then sends the email draft. Teammates must use the invited address. Adding a crew contact alone does not give them a login.</p></details>
       <details class="more-actions"><summary>Did my customer get the estimate?</summary><p>Opening an email or text draft does not send it. Check the recipient, press Send in the messaging app and check your sent messages before trying again.</p></details>
       <details class="more-actions"><summary>Report a problem</summary><p>Describe the screen, what you tried, what happened and which device you used. Leave out passwords, verification codes and client details.</p>
@@ -747,7 +750,8 @@ button.pm-cb{width:44px;height:44px}
     
     <div class="wcard" style="border:2px solid #9B6BE8;background:#F8F4FF">
       <div style="font-size:14px;font-weight:700;color:#6A3DB8;margin-bottom:6px">&#128101; Account Access</div>
-      <div style="font-size:12px;color:#6A3DB8;margin-bottom:12px;line-height:1.5">Give teammates their own sign-in to your company workspace. This is separate from the crew contact directory below.</div>
+      <div style="font-size:12px;color:#6A3DB8;margin-bottom:12px;line-height:1.5">The $100 monthly plan includes the owner and 2 teammates. Pending invitations reserve places. Crew contacts do not use a login.</div>
+      <div id="pendingInvites" aria-live="polite"></div>
       <div id="teamAccessList" style="margin-bottom:12px"></div>
       <label for="inviteEmail" class="fl" style="margin-bottom:6px">Invite by Email</label>
       <div style="display:flex;gap:8px">
@@ -5971,7 +5975,7 @@ function showAccessNotice(reason){
   var expired=reason==='expired', removed=reason==='revoked';
   document.getElementById('accessTitle').textContent=expired?'Your trial has ended':removed?'Company access is inactive':'We couldn’t check your access';
   document.getElementById('accessMessage').textContent=expired?
-    'Your trial ended without an automatic charge. Email us for pricing, continued access or help getting a copy of your data. Sending an email does not start a subscription.':
+    'Your trial ended without an automatic charge. The plan is $100 per month per company for up to 3 users, including the owner. Email us to continue or get a copy of your data. Sending an email does not start a subscription.':
     removed?'Contact your company administrator to restore access.':'Check your connection and try again. If the problem continues, email us for help.';
   document.getElementById('accessContact').hidden=removed;
   document.getElementById('accessRetry').hidden=expired||removed;
@@ -6098,6 +6102,7 @@ function inviteTeammate(){
     link.textContent='Open invitation email draft';link.style.display='block';
     var directions=document.createElement('p');directions.textContent=note;
     statusEl.appendChild(link);statusEl.appendChild(directions);
+    if(typeof loadPendingInvites==="function")loadPendingInvites();
   }).catch(function(err){
     if(!currentUser||currentUser.uid!==uid)return;
     statusEl.style.color='#B12A3B';statusEl.textContent='Invitation could not be confirmed. '+err.message;
@@ -6117,6 +6122,7 @@ var _origOpenSettingsTeam = openSettings;
 openSettings = function(){
   _origOpenSettingsTeam();
   setTimeout(loadTeamMembers, 300);
+  loadPendingInvites();
 };
 // ═══════════════════════════════════════════════════════════════
 // END TEAM ACCESS
@@ -6953,6 +6959,33 @@ function reactivateTeamMember(uid){
   });
 }
 
+async function loadPendingInvites(){
+  var box=document.getElementById('pendingInvites'),owner=currentUser&&currentUser.uid;
+  if(!box)return;
+  box.replaceChildren();
+  if(!owner)return;
+  try{
+    var items=await db.collection('teamInvites').where('ownerUid','==',owner).get();
+    if(!currentUser||currentUser.uid!==owner)return;
+    box.replaceChildren();
+    items.docs.forEach(function(doc){
+      if(doc.data().status!=='pending')return;
+      var row=document.createElement('p'),btn=document.createElement('button');
+      row.style.overflowWrap='anywhere';row.textContent='Pending invitation for '+doc.id+' ';
+      btn.type='button';btn.textContent='Cancel invite';btn.style.padding='10px';
+      btn.onclick=async function(){
+        if(!confirm('Cancel the invitation for '+doc.id+'?'))return;
+        btn.disabled=true;
+        try{
+          await doc.ref.set({ownerUid:owner,status:'cancelled',email:doc.id});
+          document.getElementById('inviteStatus').textContent='Invitation cancelled.';
+          await loadPendingInvites();
+        }catch(err){btn.disabled=false;T(err.message);}
+      };
+      row.appendChild(btn);box.appendChild(row);
+    });
+  }catch(err){if(currentUser&&currentUser.uid===owner)box.textContent='Could not load pending invitations. Reopen Settings to retry.';}
+}
 // ── Hook loadTeamMembers into openSettings ──
 var _origOpenSettingsTeam2 = openSettings;
 openSettings = function(){

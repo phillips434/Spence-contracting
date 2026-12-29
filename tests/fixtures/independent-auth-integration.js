@@ -7,7 +7,7 @@ const { PGlite } = require("@electric-sql/pglite");
   const client = {
     query: async (sql, args) => {
       const r = await db.query(sql, args);
-      return { rows: r.rows, rowCount: r.affectedRows ?? r.rows.length };
+      return { rows: r.rows, rowCount: r.rows.length || r.affectedRows || 0 };
     },
     release() {},
   };
@@ -173,6 +173,30 @@ const { PGlite } = require("@electric-sql/pglite");
     const access = await request("/api/data/session", null, memberCookie);
     assert.equal(access.body.session.role, "office");
     assert.equal(access.body.session.companyId, company);
+    const {saveSupport}=require('../../lib/companySupportApi');
+    const ownerReq={cdUser:{uid,email:"new@example.invalid"},cdCompany:{id:company,legacy_owner_uid:uid,role:"owner"}};
+    const invite=(id,status='pending')=>saveSupport(ownerReq,'teamInvites',id,{email:id,ownerUid:uid,status});
+    const third='third@example.invalid',fourth='fourth@example.invalid';
+    await invite(third);
+    await invite(third);
+    await assert.rejects(invite(fourth),/includes 3 users/);
+    await assert.rejects(invite("invited@example.invalid"),/already has access/);
+    await invite(third,'cancelled');
+    await invite(fourth);
+    await assert.rejects(saveSupport(ownerReq,'userProfiles',uid,{companyPlan:null}),/Subscription fields/);
+    const teammate=(await db.query("select firebase_uid,legacy_payload from users where email='invited@example.invalid'")).rows[0];
+    const change=status=>saveSupport(ownerReq,'userProfiles',teammate.firebase_uid,{...teammate.legacy_payload,status});
+    await change('revoked');
+    await invite(third);
+    await assert.rejects(change('active'),/includes 3 users/);
+    await invite(fourth,'cancelled');
+    await change('active');
+    await invite(third,'cancelled');
+    await invite(third);
+    const {saveSelf}=require('../../lib/identityApi');
+    await saveSelf({cdUser:{uid:'third-user',email:third}},{plan:'team',ownerUid:uid});
+    assert.equal((await db.query("select * from company_memberships where status='active' and company_id=$1",[company])).rows.length,3);
+    await assert.rejects(invite(fourth),/includes 3 users/);
     // Simulate an existing migrated account without any Firebase access.
     await db.query(
       "insert into users(firebase_uid,email,legacy_payload) values('legacy-owner','legacy@example.invalid','{}')",
