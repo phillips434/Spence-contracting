@@ -212,6 +212,8 @@ test('owner can prepare an export and email draft without contacting anyone',asy
  await fixture(page,dataset());
  await page.evaluate(()=>openSettings());
  await expect(page.getByRole('link',{name:/one-page estimate guide/})).toHaveAttribute('href','/Contractor_Desk_Quick_Start.pdf');
+ await page.getByText('What does Contractor Desk cost?',{exact:true}).click();
+ await expect(page.getByText(/The plan is .100 per month per company for up to 3 users, including the owner. Crew/)).toBeVisible();
  await page.getByText('Report a problem',{exact:true}).click();
  await expect(page.getByRole('link',{name:'Open a support email draft'})).toHaveAttribute('href',/^mailto:phillip@spencecontracting\.net\?/);
  await page.locator('#adminCardBackup button').click();
@@ -242,6 +244,7 @@ for(const width of [375,1280]){
    await expect(page.locator('#mainView')).toBeHidden();
    await expect(screen).not.toContainText('$79');
    await expect(screen).toContainText({expired:'without an automatic charge',revoked:'company administrator',offline:'Check your connection'}[access]);
+   if(access==='expired')await expect(screen).toContainText('$100 per month per company for up to 3 users');
    if(access==='revoked')await expect(screen.locator('a')).toBeHidden();
    else await expect(screen.locator('a')).toHaveAttribute('href',/^mailto:phillip@spencecontracting\.net\?/);
    expect(await screen.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
